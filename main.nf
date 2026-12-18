@@ -2,6 +2,7 @@ include { CONBASE_NORMALIZE } from './modules/conbase/normalize'
 include { GERMLINE_HAPLOTYPECALLER } from './modules/germline/haplotypecaller'
 include { GERMLINE_CONCAT_VCF } from './modules/germline/concat_vcf'
 include { GERMLINE_FILTERING } from './subworkflows/germline_filtering'
+include { PREPARE_NORMAL_BAM } from './subworkflows/prepare_normal_bam'
 
 def primaryChromosomes() {
     (1..22).collect { 'chr' + it } + ['chrX', 'chrY']
@@ -30,6 +31,11 @@ workflow CONBASE {
 
     mutations = file(params.mutations, checkIfExists: true, glob: false)
     CONBASE_NORMALIZE(tuple(donor, mutations))
+}
+
+workflow NORMAL_BAM {
+    PREPARE_NORMAL_BAM(donorId(), params.normal_bam, params.cram, params.fasta)
+    PREPARE_NORMAL_BAM.out.bam.view { sample, bam, bai -> "Normal alignment for ${sample}: ${bam} and ${bai}" }
 }
 
 workflow GERMLINE {

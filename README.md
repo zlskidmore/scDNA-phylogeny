@@ -2,7 +2,7 @@
 
 This project is a stepwise Nextflow port of the Walter Lab single-cell DNA analysis. The goal is to reconstruct a donor’s cell lineage tree and assign somatic single-nucleotide variants to its branches.
 
-**Status** — Conbase normalization, bulk germline calling, VCF concatenation, SNP filter annotation, PASS/depth filtering, heterozygous SNP selection and dbSNP intersection are implemented. The other stages below are planned.
+**Status** — Normal BAM preparation, Conbase normalization, bulk germline calling, VCF concatenation, SNP filter annotation, PASS/depth filtering, heterozygous SNP selection and dbSNP intersection are implemented. The other stages below are planned.
 
 ## Analysis overview
 
@@ -28,6 +28,26 @@ The three callers contribute to distinct downstream products.
 | `bin/` | Helper scripts invoked by processes |
 | `docs/` | Methodology and local copies of the SOP and appendix |
 | `legacy/` | Original Bash scripts for local reference |
+
+## Prepare the bulk normal BAM
+
+Use the WashU environment setup below. Run this entry point independently of germline calling.
+
+```bash
+nextflow run main.nf -entry NORMAL_BAM -profile washu \
+    --donor_id example --cram "$root/example.cram" --fasta "$root/reference.fa"
+```
+
+Provide a coordinate-sorted CRAM and its matching reference with adjacent `example.cram.crai`, `reference.fa.fai` and `reference.dict`. The task converts, indexes and runs samtools quickcheck. Nextflow copies the new BAM and BAI to `results/alignment/example_normal.bam` and `results/alignment/example_normal.bam.bai`. Allow space for the work and published copies.
+
+To reuse an existing alignment, supply its BAM path with an adjacent `.bam.bai` file.
+
+```bash
+nextflow run main.nf -entry NORMAL_BAM -profile washu \
+    --donor_id example --normal_bam "$root/example_normal.bam"
+```
+
+An explicit BAM takes precedence over CRAM inputs. This path checks file presence only and skips conversion and publication. Both paths emit the sample ID (`example_normal`), BAM and BAI through the subworkflow’s `bam` output. The standalone command prints the paths used by the workflow.
 
 ## Run bulk germline HaplotypeCaller
 
