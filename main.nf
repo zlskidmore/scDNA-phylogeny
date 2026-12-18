@@ -14,6 +14,14 @@ def donorId() {
     return params.donor_id.toString()
 }
 
+def dbsnpReference() {
+    if (!params.dbsnp) {
+        error 'Provide --dbsnp pointing to the compressed common dbSNP VCF with an adjacent .tbi'
+    }
+    def vcf = file(params.dbsnp, checkIfExists: true, glob: false)
+    return tuple(vcf, file("${vcf}.tbi", checkIfExists: true, glob: false))
+}
+
 workflow CONBASE {
     donor = donorId()
     if (!params.mutations) {
@@ -42,10 +50,12 @@ workflow GERMLINE {
     reference = tuple(fasta, file("${fasta}.fai", checkIfExists: true),
                       file("${fasta.parent}/${fasta.baseName}.dict", checkIfExists: true))
 
+    fullRun = chromosomes.size() == primary.size()
+    dbsnp = fullRun ? dbsnpReference() : null
     calls = GERMLINE_HAPLOTYPECALLER(sample, reference, Channel.fromList(chromosomes))
-    if (chromosomes.size() == primary.size()) {
+    if (fullRun) {
         GATHER_GERMLINE(calls)
-        GERMLINE_FILTERING(GATHER_GERMLINE.out.normal)
+        GERMLINE_FILTERING(GATHER_GERMLINE.out.normal, dbsnp)
     }
 }
 
@@ -72,7 +82,7 @@ workflow GERMLINE_FILTER {
     }
     vcf = file(params.normal_vcf, checkIfExists: true, glob: false)
     tbi = file("${vcf}.tbi", checkIfExists: true, glob: false)
-    GERMLINE_FILTERING(tuple(donor, vcf, tbi))
+    GERMLINE_FILTERING(tuple(donor, vcf, tbi), dbsnpReference())
 }
 
 workflow GATHER_GERMLINE {

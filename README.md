@@ -2,7 +2,7 @@
 
 This project is a stepwise Nextflow port of the Walter Lab single-cell DNA analysis. The goal is to reconstruct a donor’s cell lineage tree and assign somatic single-nucleotide variants to its branches.
 
-**Status** — Conbase normalization, bulk germline calling, VCF concatenation, SNP filter annotation, PASS/depth filtering and heterozygous SNP selection are implemented. The other stages below are planned.
+**Status** — Conbase normalization, bulk germline calling, VCF concatenation, SNP filter annotation, PASS/depth filtering, heterozygous SNP selection and dbSNP intersection are implemented. The other stages below are planned.
 
 ## Analysis overview
 
@@ -41,7 +41,7 @@ nextflow run main.nf -entry GERMLINE -profile washu -with-trace \
 
 Place `example.cram.crai`, `reference.fa.fai` and `reference.dict` alongside their respective inputs. Use an uncompressed FASTA. Nextflow reuses the sample and reference tuples across chromosome tasks. Each task stages all five files and runs GATK 4.3.0.0 with four PairHMM threads and a 6 GB Java heap on WashU. LSF requests four cores and 8 GB per task.
 
-Use `--chromosomes chr21,chr22` for two tasks. **Omitting the flag submits all 24 chromosomes** (chr1 through chr22, chrX and chrY). Use a fresh output directory for each subset. Each task publishes a VCF and tabix index under `check/germline/`, for example `example.chr22.hc.vcf.gz` and `example.chr22.hc.vcf.gz.tbi`. Full runs automatically concatenate the 24 VCFs in genomic order and run the germline filtering subworkflow. Subsets stop after calling.
+Use `--chromosomes chr21,chr22` for two tasks. **Omitting the flag submits all 24 chromosomes** (chr1 through chr22, chrX and chrY). Use a fresh output directory for each subset. Each task publishes a VCF and tabix index under `check/germline/`, for example `example.chr22.hc.vcf.gz` and `example.chr22.hc.vcf.gz.tbi`. Full runs automatically concatenate the 24 VCFs in genomic order and run the germline filtering subworkflow. For a full run, replace `--chromosomes chr22` with `--dbsnp "$root/common_all_20180418.vcf.gz"`. Subsets stop after calling and need no dbSNP input.
 
 ## Concatenate existing chromosome VCFs
 
@@ -62,7 +62,8 @@ The full `GERMLINE` workflow runs this step automatically. `GERMLINE_CONCAT` sto
 
 ```bash
 nextflow run main.nf -entry GERMLINE_FILTER -profile washu -with-trace \
-    --donor_id example --normal_vcf "$root/example_normal.vcf.gz" --outdir check
+    --donor_id example --normal_vcf "$root/example_normal.vcf.gz" \
+    --dbsnp "$root/common_all_20180418.vcf.gz" --outdir check
 ```
 
 One WashU task runs GATK 4.3.0.0 SelectVariants and VariantFiltration. It publishes two indexed files under `check/germline/`. The SNP-only file is `example_normal.snps.vcf.gz`. The annotated file is `example_normal.snps.filtered.vcf.gz`. All SNPs remain in the annotated file, including those failing any of the seven legacy filters. Keep the original unfiltered VCF for normal subtraction.
@@ -75,6 +76,10 @@ The shared `GERMLINE_FILTERING` subworkflow then runs bcftools 1.15 in a second 
 The task checks the final VCF sample list before publishing either depth-task output. It requires exactly one sample named `<donor_id>_normal`. For the example above, that is `example_normal`. A missing, mismatched or additional sample fails the task.
 
 The third task runs GATK 4.5.0.0 SelectVariants directly through Java. It selects SNPs where the verified normal genotype satisfies `isHet()` and publishes `example_normal.snps.het.vcf.gz` and its tabix index. The subworkflow emits this pair with the donor ID as `hets`.
+
+The fourth task intersects the donor’s heterozygous SNPs with the common dbSNP VCF using bcftools 1.15. Supply the matching genome build and adjacent `.tbi` index. The original analysis used `common_all_20180418.vcf.gz`. Full `GERMLINE` and `GERMLINE_FILTER` runs require this resource.
+
+The donor VCF goes first so `intersection/0002.vcf` contains its shared records. The intersection VCFs stay in the work directory. This task publishes only `check/germline/example.germline_sites.tsv` with columns `CHROM`, `POS`, `REF` and `ALT`. The subworkflow emits the donor ID and this table as `sites` for Conbase.
 
 ## Run Conbase normalization
 
