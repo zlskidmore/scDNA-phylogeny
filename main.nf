@@ -1,6 +1,7 @@
 include { CONBASE_NORMALIZE } from './modules/conbase/normalize'
 include { GERMLINE_HAPLOTYPECALLER } from './modules/germline/haplotypecaller'
 include { GERMLINE_CONCAT_VCF } from './modules/germline/concat_vcf'
+include { GERMLINE_FILTER_VARIANTS } from './modules/germline/filter_variants'
 
 def primaryChromosomes() {
     (1..22).collect { 'chr' + it } + ['chrX', 'chrY']
@@ -44,6 +45,7 @@ workflow GERMLINE {
     calls = GERMLINE_HAPLOTYPECALLER(sample, reference, Channel.fromList(chromosomes))
     if (chromosomes.size() == primary.size()) {
         GATHER_GERMLINE(calls)
+        GERMLINE_FILTER_VARIANTS(GATHER_GERMLINE.out.normal)
     }
 }
 
@@ -61,6 +63,16 @@ workflow GERMLINE_CONCAT {
         tuple(donor, chr, vcf, file("${vcf}.tbi", checkIfExists: true, glob: false))
     }
     GATHER_GERMLINE(calls)
+}
+
+workflow GERMLINE_FILTER {
+    donor = donorId()
+    if (!params.normal_vcf) {
+        error 'Provide --normal_vcf pointing to the unfiltered normal VCF with an adjacent .tbi'
+    }
+    vcf = file(params.normal_vcf, checkIfExists: true, glob: false)
+    tbi = file("${vcf}.tbi", checkIfExists: true, glob: false)
+    GERMLINE_FILTER_VARIANTS(tuple(donor, vcf, tbi))
 }
 
 workflow GATHER_GERMLINE {
