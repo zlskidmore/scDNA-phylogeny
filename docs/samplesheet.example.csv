@@ -1,0 +1,3 @@
+donor_id,cell_id,cell_type,bam
+example,cell_001,HSC,/path/to/cell_001.bam
+example,cell_002,MPP,/path/to/cell_002.bam

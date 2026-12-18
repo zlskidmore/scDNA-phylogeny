@@ -2,7 +2,7 @@
 
 This project is a stepwise Nextflow port of the Walter Lab single-cell DNA analysis. The goal is to reconstruct a donor’s cell lineage tree and assign somatic single-nucleotide variants to its branches.
 
-**Status** — Normal BAM preparation, Conbase normalization, bulk germline calling, VCF concatenation, SNP filter annotation, PASS/depth filtering, heterozygous SNP selection and dbSNP intersection are implemented. The other stages below are planned.
+**Status** — Normal BAM preparation, Conbase preparation and normalization, bulk germline calling, VCF concatenation, SNP filter annotation, PASS/depth filtering, heterozygous SNP selection and dbSNP intersection are implemented. The other stages below are planned.
 
 ## Analysis overview
 
@@ -100,6 +100,31 @@ The third task runs GATK 4.5.0.0 SelectVariants directly through Java. It select
 The fourth task intersects the donor’s heterozygous SNPs with the common dbSNP VCF using bcftools 1.15. Supply the matching genome build and adjacent `.tbi` index. The original analysis used `common_all_20180418.vcf.gz`. Full `GERMLINE` and `GERMLINE_FILTER` runs require this resource.
 
 The donor VCF goes first so `intersection/0002.vcf` contains its shared records. The intersection VCFs stay in the work directory. This task publishes only `check/germline/example.germline_sites.tsv` with columns `CHROM`, `POS`, `REF` and `ALT`. The subworkflow emits the donor ID and this table as `sites` for Conbase.
+
+## Prepare Conbase
+
+Copy [the example CSV](docs/samplesheet.example.csv) to a private `samplesheet.csv`. Supply one donor per run and one row per single cell, in the desired analysis order. Keep the bulk alignment separate. Use the same cell identifiers as the other callers.
+
+| Column | Meaning |
+| --- | --- |
+| `donor_id` | Must match `--donor_id` |
+| `cell_id` | Unique ID starting with a letter or digit, followed by letters, digits, dots, underscores or hyphens. BULK is reserved. |
+| `cell_type` | Required metadata such as HSC or MPP. Both Conbase groups use every cell. |
+| `bam` | Distinct single-cell BAM path with adjacent `.bam.bai`. Use absolute paths or paths relative to the launch directory. |
+
+Use at least two cells. The reusable `READ_SAMPLESHEET` workflow emits a metadata map, BAM and BAI for each cell. The preparation entry point collects these into a single task. Ensure all input directories are mounted inside the WashU container.
+
+```bash
+nextflow run main.nf -entry PREPARE_CONBASE -profile washu \
+    --donor_id example --samplesheet "$root/samplesheet.csv" \
+    --normal_bam "$root/example_normal.bam" --conbase_dir "$root/conbase" --outdir check
+```
+
+Alternatively, replace `--normal_bam` with `--cram` and `--fasta` to trigger normal conversion. Conbase preparation needs no germline table and does not launch the caller. The existing `CONBASE` entry point still runs normalization only.
+
+Supply the original installation containing `bin/Main.py`, `bin/Params.py`, `data/`, `README.md` and `LICENSE.md`. Preparation edits a private copy, retaining `Params.py.orig`. For N cells, both tree1 and all use MIN_HET 2, MIN_HOM 0, MAX_HET N and the historical inferred MAX_HOM of N − 2.
+
+The configured source stays in the work directory. The task publishes `bam_path_file.run.tsv`, `cell_names.txt` and `Params.py` under `check/conbase/preparation/`. The manifest paths are relative to the caller’s working directory. Future execution must stage `bams/normal.bam`, then `bams/cell0001.bam`, `bams/cell0002.bam` and so on in sheet order, each with its matching index.
 
 ## Run Conbase normalization
 

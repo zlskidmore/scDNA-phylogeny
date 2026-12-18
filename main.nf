@@ -1,3 +1,5 @@
+include { READ_SAMPLESHEET } from './subworkflows/read_samplesheet'
+include { CONBASE_PREPARE } from './modules/conbase/prepare'
 include { CONBASE_NORMALIZE } from './modules/conbase/normalize'
 include { GERMLINE_HAPLOTYPECALLER } from './modules/germline/haplotypecaller'
 include { GERMLINE_CONCAT_VCF } from './modules/germline/concat_vcf'
@@ -31,6 +33,28 @@ workflow CONBASE {
 
     mutations = file(params.mutations, checkIfExists: true, glob: false)
     CONBASE_NORMALIZE(tuple(donor, mutations))
+}
+
+workflow PREPARE_CONBASE {
+    donor = donorId()
+    if (!params.samplesheet || !params.conbase_dir) {
+        error 'Provide --samplesheet and --conbase_dir'
+    }
+    source = ['bin', 'data', 'README.md', 'LICENSE.md'].collect { name ->
+        file("${params.conbase_dir}/${name}", checkIfExists: true, glob: false)
+    }
+    READ_SAMPLESHEET(params.samplesheet, donor)
+    cohort = READ_SAMPLESHEET.out.cells.toList().map { rows ->
+        if (rows.size() < 2 || rows.collect { it[0].cell_id }.toSet().size() != rows.size()) {
+            error 'Conbase requires at least two cells with unique cell IDs'
+        }
+        if (rows.collect { it[1] }.toSet().size() != rows.size()) {
+            error 'Each cell must have a distinct BAM path'
+        }
+        tuple(donor, rows.collect { it[0] }, rows.collect { it[1] }, rows.collect { it[2] })
+    }
+    PREPARE_NORMAL_BAM(donor, params.normal_bam, params.cram, params.fasta)
+    CONBASE_PREPARE(cohort, PREPARE_NORMAL_BAM.out.bam, source)
 }
 
 workflow NORMAL_BAM {
