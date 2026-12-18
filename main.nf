@@ -1,6 +1,10 @@
 include { CONBASE_NORMALIZE } from './modules/conbase/normalize'
-
 include { GERMLINE_HAPLOTYPECALLER } from './modules/germline/haplotypecaller'
+include { GERMLINE_CONCAT_VCF } from './modules/germline/concat_vcf'
+
+def primaryChromosomes() {
+    (1..22).collect { 'chr' + it } + ['chrX', 'chrY']
+}
 
 def donorId() {
     if (!params.donor_id || !(params.donor_id ==~ /[A-Za-z0-9][A-Za-z0-9_.-]*/)) {
@@ -25,9 +29,9 @@ workflow GERMLINE {
         error 'Provide --cram and --fasta with their adjacent indexes'
     }
 
-    chromosomes = params.chromosomes.toString().split(',', -1).collect { it.trim() }
-    if (!chromosomes.every { it ==~ /chr([1-9]|1[0-9]|2[0-2]|X|Y)/ } ||
-        chromosomes.toSet().size() != chromosomes.size()) {
+    primary = primaryChromosomes()
+    chromosomes = params.chromosomes == null ? primary : params.chromosomes.toString().split(',', -1).collect { it.trim() }
+    if (!primary.containsAll(chromosomes) || chromosomes.toSet().size() != chromosomes.size()) {
         error 'Choose distinct chromosomes from chr1 to chr22, chrX and chrY'
     }
 
@@ -37,7 +41,46 @@ workflow GERMLINE {
     reference = tuple(fasta, file("${fasta}.fai", checkIfExists: true),
                       file("${fasta.parent}/${fasta.baseName}.dict", checkIfExists: true))
 
-    GERMLINE_HAPLOTYPECALLER(sample, reference, Channel.fromList(chromosomes))
+    calls = GERMLINE_HAPLOTYPECALLER(sample, reference, Channel.fromList(chromosomes))
+    if (chromosomes.size() == primary.size()) {
+        GATHER_GERMLINE(calls)
+    }
+}
+
+// Reuse either the published Nextflow files or the original numbered VCFs.
+workflow GERMLINE_CONCAT {
+    donor = donorId()
+    if (!params.vcf_dir || params.chromosomes != null) {
+        error 'Provide --vcf_dir with all 24 chromosome VCFs and omit --chromosomes'
+    }
+    dir = file(params.vcf_dir, checkIfExists: true, glob: false)
+    legacy = !dir.resolve("${donor}.chr1.hc.vcf.gz").exists()
+    calls = Channel.fromList(primaryChromosomes()).map { chr ->
+        stem = legacy ? chr.substring(3) : "${donor}.${chr}"
+        vcf = file("${dir}/${stem}.hc.vcf.gz", checkIfExists: true, glob: false)
+        tuple(donor, chr, vcf, file("${vcf}.tbi", checkIfExists: true, glob: false))
+    }
+    GATHER_GERMLINE(calls)
+}
+
+workflow GATHER_GERMLINE {
+    take:
+    calls
+
+    main:
+    primary = primaryChromosomes()
+    ordered = calls.groupTuple().map { donor, chromosomes, vcfs, indexes ->
+        if (chromosomes.size() != primary.size() || !chromosomes.containsAll(primary)) {
+            error "Expected one VCF per primary chromosome for ${donor}"
+        }
+        // Apply the same permutation to both lists, regardless of task finish order.
+        positions = primary.collect { chromosomes.indexOf(it) }
+        tuple(donor, positions.collect { vcfs[it] }, positions.collect { indexes[it] })
+    }
+    GERMLINE_CONCAT_VCF(ordered)
+
+    emit:
+    normal = GERMLINE_CONCAT_VCF.out.normal
 }
 
 workflow {

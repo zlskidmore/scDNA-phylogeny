@@ -2,7 +2,7 @@
 
 This project is a stepwise Nextflow port of the Walter Lab single-cell DNA analysis. The goal is to reconstruct a donor’s cell lineage tree and assign somatic single-nucleotide variants to its branches.
 
-**Status** — Conbase normalization and chromosome-level bulk germline calling are implemented. The other stages below are planned.
+**Status** — Conbase normalization, bulk germline calling and VCF concatenation are implemented. The other stages below are planned.
 
 ## Analysis overview
 
@@ -41,7 +41,20 @@ nextflow run main.nf -entry GERMLINE -profile washu -with-trace \
 
 Place `example.cram.crai`, `reference.fa.fai` and `reference.dict` alongside their respective inputs. Use an uncompressed FASTA. Nextflow reuses the sample and reference tuples across chromosome tasks. Each task stages all five files and runs GATK 4.3.0.0 with four PairHMM threads and a 6 GB Java heap on WashU. LSF requests four cores and 8 GB per task.
 
-Use `--chromosomes chr21,chr22` for two tasks. **Omitting the flag submits all 24 chromosomes** (chr1 through chr22, chrX and chrY). Use a fresh output directory for each subset. Each task publishes a VCF and tabix index under `check/germline/`, for example `example.chr22.hc.vcf.gz` and `example.chr22.hc.vcf.gz.tbi`. Concatenation and filtering are separate future steps.
+Use `--chromosomes chr21,chr22` for two tasks. **Omitting the flag submits all 24 chromosomes** (chr1 through chr22, chrX and chrY). Use a fresh output directory for each subset. Each task publishes a VCF and tabix index under `check/germline/`, for example `example.chr22.hc.vcf.gz` and `example.chr22.hc.vcf.gz.tbi`. Full runs automatically concatenate the 24 VCFs in genomic order. Subsets stop after calling.
+
+## Concatenate existing chromosome VCFs
+
+To skip variant calling, point the following command at one donor’s complete chromosome directory. Omit `--chromosomes`.
+
+```bash
+nextflow run main.nf -entry GERMLINE_CONCAT -profile washu -with-trace \
+    --donor_id example --vcf_dir "$root/chromosome_calls" --outdir check
+```
+
+Use one naming convention for all 24 files. The workflow looks for `example.chr1.hc.vcf.gz` first and otherwise expects legacy names such as `1.hc.vcf.gz` and `X.hc.vcf.gz`. Each VCF needs its adjacent `.tbi`. For legacy names, verify that the directory belongs to the donor before running.
+
+Both entry points group calls by donor and order them from chr1 through chr22, then chrX and chrY. Under `check/germline/`, bcftools 1.23 produces `example_normal.vcf.gz`, its `.tbi` and `example_normal.stats.tsv` with per-contig index statistics. The normal VCF is unfiltered.
 
 ## Run Conbase normalization
 
