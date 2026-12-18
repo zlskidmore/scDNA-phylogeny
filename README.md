@@ -2,7 +2,7 @@
 
 This project is a stepwise Nextflow port of the Walter Lab single-cell DNA analysis. The goal is to reconstruct a donor’s cell lineage tree and assign somatic single-nucleotide variants to its branches.
 
-**Status** — Conbase normalization, bulk germline calling, VCF concatenation, SNP filter annotation and PASS/depth filtering are implemented. The other stages below are planned.
+**Status** — Conbase normalization, bulk germline calling, VCF concatenation, SNP filter annotation, PASS/depth filtering and heterozygous SNP selection are implemented. The other stages below are planned.
 
 ## Analysis overview
 
@@ -73,6 +73,8 @@ The shared `GERMLINE_FILTERING` subworkflow then runs bcftools 1.15 in a second 
 - `example_normal.snps.pass.dp6.vcf.gz` additionally excludes records with site-level `INFO/DP < 6`.
 
 The task checks the final VCF sample list before publishing either depth-task output. It requires exactly one sample named `<donor_id>_normal`. For the example above, that is `example_normal`. A missing, mismatched or additional sample fails the task.
+
+The third task runs GATK 4.5.0.0 SelectVariants directly through Java. It selects SNPs where the verified normal genotype satisfies `isHet()` and publishes `example_normal.snps.het.vcf.gz` and its tabix index. The subworkflow emits this pair with the donor ID as `hets`.
 
 ## Run Conbase normalization
 

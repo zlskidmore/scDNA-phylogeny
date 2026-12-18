@@ -16,6 +16,8 @@
 
 ## Reproducibility and privacy
 
+- Once the port is complete, validate it end to end against a previously analyzed sample before making improvements. Compare intermediate records and final results with the original run and investigate discrepancies. Smoke tests alone do not establish equivalence.
+
 - Preserve the original scripts, documents and existing results. Write new outputs separately. Check job status before considering reruns.
 - For Conbase, identify cell columns by the :DP suffix and verify the stripped IDs against the cell list. Preserve the original passing states. Compare the header and sorted rows, including duplicates, against the same donor’s reference. Label synthetic checks as smoke tests.
 - Preserve missing coverage separately from observed reference support. Keep OR consensus, historical presence and Sequoia depth matrices distinct. Resolve HC4K selection before building phylogeny inputs.
