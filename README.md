@@ -2,7 +2,7 @@
 
 This project is a stepwise Nextflow port of the Walter Lab single-cell DNA analysis. The goal is to reconstruct a donor’s cell lineage tree and assign somatic single-nucleotide variants to its branches.
 
-**Status** — Conbase normalization is implemented. The other stages below are planned.
+**Status** — Conbase normalization and chromosome-level bulk germline calling are implemented. The other stages below are planned.
 
 ## Analysis overview
 
@@ -29,7 +29,23 @@ The three callers contribute to distinct downstream products.
 | `docs/` | Methodology and local copies of the SOP and appendix |
 | `legacy/` | Original Bash scripts for local reference |
 
+## Run bulk germline HaplotypeCaller
+
+Use the WashU environment setup below with a shared root containing the run directory, reference and CRAM. Start with one chromosome.
+
+```bash
+nextflow run main.nf -entry GERMLINE -profile washu -with-trace \
+    --donor_id example --cram "$root/example.cram" \
+    --fasta "$root/reference.fa" --chromosomes chr22 --outdir check
+```
+
+Place `example.cram.crai`, `reference.fa.fai` and `reference.dict` alongside their respective inputs. Use an uncompressed FASTA. Nextflow reuses the sample and reference tuples across chromosome tasks. Each task stages all five files and runs GATK 4.3.0.0 with four PairHMM threads and a 6 GB Java heap on WashU. LSF requests four cores and 8 GB per task.
+
+Use `--chromosomes chr21,chr22` for two tasks. **Omitting the flag submits all 24 chromosomes** (chr1 through chr22, chrX and chrY). Use a fresh output directory for each subset. Each task publishes a VCF and tabix index under `check/germline/`, for example `example.chr22.hc.vcf.gz` and `example.chr22.hc.vcf.gz.tbi`. Concatenation and filtering are separate future steps.
+
 ## Run Conbase normalization
+
+Use `-entry CONBASE` or omit the entry point for the same behavior.
 
 From the repository root on WashU, use Nextflow and Python 3 with an existing Conbase mutation table. Replace the example ID and path. Choose a fresh output directory to protect earlier results.
 
@@ -53,7 +69,7 @@ nextflow run main.nf -profile washu -ansi-log false -with-trace \
     --donor_id example --mutations "$root/conbase/results/single_cell_mutations.tsv" --outdir check
 ```
 
-Nextflow submits one job to the general queue under compute-oncology. LSF launches Python 3.12.8 in Docker with one core, 1 GB of memory and a ten-minute limit. The full Bookworm image includes the process tools needed for tracing. The trace file records the LSF job ID under `native_id`.
+For normalization, Nextflow submits one job to the general queue under compute-oncology. LSF launches Python 3.12.8 in Docker with one core, 1 GB of memory and a ten-minute limit. The full Bookworm image includes the process tools needed for tracing. The trace file records the LSF job ID under `native_id`.
 
 The published LSF result matched the pilot reference header and all 6,120 sorted records with Nextflow 23.10.0. Without `-profile washu`, execution stays local.
 
