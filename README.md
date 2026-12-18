@@ -2,7 +2,7 @@
 
 This project is a stepwise Nextflow port of the Walter Lab single-cell DNA analysis. The goal is to reconstruct a donor’s cell lineage tree and assign somatic single-nucleotide variants to its branches.
 
-**Status** — Repository scaffold only. The Nextflow files are empty. There is no runnable pipeline yet.
+**Status** — Conbase normalization is implemented. The other stages below are planned.
 
 ## Analysis overview
 
@@ -29,11 +29,19 @@ The three callers contribute to distinct downstream products.
 | `docs/` | Methodology and local copies of the SOP and appendix |
 | `legacy/` | Original Bash scripts for local reference |
 
-## First milestone
+## Run Conbase normalization
 
-Start with one donor and normalize an existing Conbase mutation table. Compare the header, cell identities and sorted records against the verified output before adding a second process. This lets us test the conversion without repeating variant calling.
+From the repository root on WashU, use Nextflow and Python 3 with an existing Conbase mutation table. Replace the example ID and path. Choose a fresh output directory to protect earlier results.
 
-The first execution target is WashU LSF with Docker. Keep scheduler settings and storage locations configurable so AWS and Google Cloud can be evaluated later. Neither cloud environment has been tested.
+```bash
+nextflow run main.nf --donor_id example --mutations /path/to/single_cell_mutations.tsv --outdir check
+```
+
+The workflow pairs the donor ID and input file, then calls CONBASE_NORMALIZE once for the whole table. The unchanged Python converter reads cell columns ending in `:DP` and keeps passing calls. Nextflow publishes a copy at `check/conbase/example.conbase.normalized.tsv`. Omitting `--outdir` defaults to `results`.
+
+Tested on WashU with Nextflow 23.10.0 using the local executor. The pilot output matched the reference header and all 6,120 sorted data rows, including duplicate counts. The module invokes Python explicitly because the shared volume denied direct script execution.
+
+LSF, containers and cloud execution are still pending. Keep compute-intensive steps off the login node.
 
 ## Private reference material
 
