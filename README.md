@@ -41,7 +41,21 @@ The workflow pairs the donor ID and input file, then calls CONBASE_NORMALIZE onc
 
 Tested on WashU with Nextflow 23.10.0 using the local executor. The pilot output matched the reference header and all 6,120 sorted data rows, including duplicate counts. The module invokes Python explicitly because the shared volume denied direct script execution.
 
-LSF, containers and cloud execution are still pending. Keep compute-intensive steps off the login node.
+### WashU LSF
+
+On the WashU login node, use a fresh shared run directory containing the project files. Set `root` to the smallest shared directory containing the project, input and work directories. Use the logical storage path. The container needs both that path and its resolved filesystem path.
+
+```bash
+root=/path/to/shared/run-root
+export NXF_HOME="$HOME/.nextflow"
+export LSF_DOCKER_VOLUMES="$root:$root $(realpath "$root"):$(realpath "$root")"
+nextflow run main.nf -profile washu -ansi-log false -with-trace \
+    --donor_id example --mutations "$root/conbase/results/single_cell_mutations.tsv" --outdir check
+```
+
+Nextflow submits one job to the general queue under compute-oncology. LSF launches Python 3.12.8 in Docker with one core, 1 GB of memory and a ten-minute limit. The full Bookworm image includes the process tools needed for tracing. The trace file records the LSF job ID under `native_id`.
+
+The published LSF result matched the pilot reference header and all 6,120 sorted records with Nextflow 23.10.0. Without `-profile washu`, execution stays local.
 
 ## Private reference material
 
