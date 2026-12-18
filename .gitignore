@@ -1,0 +1,51 @@
+# Original handoff copies contain sample identifiers and internal paths
+/docs/SOP.md
+/docs/Appendix.md
+/legacy/*.sh
+
+# Nextflow state and generated files
+/.nextflow/
+.nextflow.log*
+/work/
+/results/
+/output/
+.command.*
+/report*.html
+/timeline*.html
+/trace*.txt
+/dag*.html
+
+# Local settings, credentials and manifests
+.env
+.env.*
+/conf/*.local.config
+/local.config
+/params*.json
+/params*.yml
+/params*.yaml
+/samplesheet*.csv
+/samplesheet*.tsv
+
+# Sequencing data and derived files
+/data/
+/inputs/
+/references/
+*.bam
+*.bai
+*.cram
+*.crai
+*.fastq*
+*.fq.gz
+*.vcf
+*.vcf.gz
+*.bcf
+*.tbi
+*.csi
+*.tsv
+*.tsv.gz
+
+# Local development
+.DS_Store
+__pycache__/
+*.pyc
+.venv/
