@@ -2,7 +2,7 @@
 
 This project is a stepwise Nextflow port of the Walter Lab single-cell DNA analysis. The goal is to reconstruct a donor’s cell lineage tree and assign somatic single-nucleotide variants to its branches.
 
-**Status** — Normal BAM preparation, Conbase preparation and normalization, bulk germline calling, VCF concatenation, SNP filter annotation, PASS/depth filtering, heterozygous SNP selection and dbSNP intersection are implemented. The other stages below are planned.
+**Status** — Normal BAM preparation, Conbase preparation, statistics, analysis and normalization, bulk germline calling, VCF concatenation, SNP filter annotation, PASS/depth filtering, heterozygous SNP selection and dbSNP intersection are implemented. The other stages below are planned.
 
 ## Analysis overview
 
@@ -120,15 +120,43 @@ nextflow run main.nf -entry PREPARE_CONBASE -profile washu \
     --normal_bam "$root/example_normal.bam" --conbase_dir "$root/conbase" --outdir check
 ```
 
-Alternatively, replace `--normal_bam` with `--cram` and `--fasta` to trigger normal conversion. Conbase preparation needs no germline table and does not launch the caller. The existing `CONBASE` entry point still runs normalization only.
+Alternatively, replace `--normal_bam` with `--cram` and `--fasta` to trigger normal conversion. Conbase preparation needs no germline table and does not launch the caller. Use `PREPARE_CONBASE` to stop before statistics collection.
 
 Supply the original installation containing `bin/Main.py`, `bin/Params.py`, `data/`, `README.md` and `LICENSE.md`. Preparation edits a private copy, retaining `Params.py.orig`. For N cells, both tree1 and all use MIN_HET 2, MIN_HOM 0, MAX_HET N and the historical inferred MAX_HOM of N − 2.
 
-The configured source stays in the work directory. The task publishes `bam_path_file.run.tsv`, `cell_names.txt` and `Params.py` under `check/conbase/preparation/`. The manifest paths are relative to the caller’s working directory. Future execution must stage `bams/normal.bam`, then `bams/cell0001.bam`, `bams/cell0002.bam` and so on in sheet order, each with its matching index.
+The configured source stays in the work directory. The task publishes `bam_path_file.run.tsv`, `cell_names.txt` and `Params.py` under `check/conbase/preparation/`. The manifest paths are relative to the caller’s working directory. The statistics task stages `bams/normal.bam`, then `bams/cell0001.bam`, `bams/cell0002.bam` and so on in sheet order, each with its matching index.
+
+## Run Conbase
+
+**The explicit `CONBASE` entry point now runs the full caller.** Use the WashU mounts described below. Start with a completed germline table and a separate output directory for each donor. The published caller filenames are shared across donors.
+
+```bash
+nextflow run main.nf -entry CONBASE -profile washu -with-trace \
+    --donor_id example --samplesheet "$root/samplesheet.csv" \
+    --normal_bam "$root/example_normal.bam" --conbase_dir "$root/conbase" \
+    --fasta "$root/reference.fa" --germline_sites "$root/example.germline_sites.tsv" \
+    --outdir check
+```
+
+The reference needs its adjacent `.fai`. Supplying `--cram` instead of `--normal_bam` also requires the conversion inputs documented above. Use `-entry CONBASE_STATS` with the same inputs to stop after collecting evidence.
+
+The two caller tasks each request 10 cores and 64 GB on WashU. Each runs inside its own `run/` directory so that Conbase writes to `../results/` within the task. The statistics task publishes `check/conbase/calls/single_cell_mutations.json`. The analysis task publishes the TSV, HTML and PDF alongside it. The TSV feeds normalization automatically. Keep the work directory and Nextflow cache to allow `-resume` with the same entry point.
+
+### Reuse saved statistics
+
+Use a private copy of the matching Conbase installation with the donor’s configured `bin/Params.py` and `data/`. If reconstructing this copy, use the published `conbase/preparation/Params.py` from the statistics run. The analysis task checks the JSON sample order against both configured groups before calling Conbase.
+
+```bash
+nextflow run main.nf -entry CONBASE_ANALYZE -profile washu \
+    --donor_id example --conbase_dir "$root/configured_conbase" \
+    --conbase_json check/conbase/calls/single_cell_mutations.json --outdir reanalysis
+```
+
+This starts at analysis and runs normalization without BAMs or statistics collection. Only synthetic smoke tests have been performed on the split caller. Compare against the original pilot before optimizing.
 
 ## Run Conbase normalization
 
-Use `-entry CONBASE` or omit the entry point for the same behavior.
+Use `-entry NORMALIZE_CONBASE` or omit the entry point for the same behavior.
 
 From the repository root on WashU, use Nextflow and Python 3 with an existing Conbase mutation table. Replace the example ID and path. Choose a fresh output directory to protect earlier results.
 

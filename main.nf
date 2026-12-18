@@ -1,5 +1,4 @@
-include { READ_SAMPLESHEET } from './subworkflows/read_samplesheet'
-include { CONBASE_PREPARE } from './modules/conbase/prepare'
+include { PREPARE_CALLER; COLLECT_EVIDENCE; ANALYZE_CALLS } from './subworkflows/conbase'
 include { CONBASE_NORMALIZE } from './modules/conbase/normalize'
 include { GERMLINE_HAPLOTYPECALLER } from './modules/germline/haplotypecaller'
 include { GERMLINE_CONCAT_VCF } from './modules/germline/concat_vcf'
@@ -25,7 +24,7 @@ def dbsnpReference() {
     return tuple(vcf, file("${vcf}.tbi", checkIfExists: true, glob: false))
 }
 
-workflow CONBASE {
+workflow NORMALIZE_CONBASE {
     donor = donorId()
     if (!params.mutations) {
         error 'Provide --mutations pointing to single_cell_mutations.tsv'
@@ -36,25 +35,28 @@ workflow CONBASE {
 }
 
 workflow PREPARE_CONBASE {
+    PREPARE_CALLER(donorId())
+}
+
+workflow CONBASE_STATS {
+    COLLECT_EVIDENCE(donorId())
+}
+
+workflow CONBASE_ANALYZE {
     donor = donorId()
-    if (!params.samplesheet || !params.conbase_dir) {
-        error 'Provide --samplesheet and --conbase_dir'
+    if (!params.conbase_json || !params.conbase_dir) {
+        error 'Provide --conbase_json and the matching configured --conbase_dir'
     }
-    source = ['bin', 'data', 'README.md', 'LICENSE.md'].collect { name ->
+    stats = file(params.conbase_json, checkIfExists: true, glob: false)
+    source = ['bin', 'data'].collect { name ->
         file("${params.conbase_dir}/${name}", checkIfExists: true, glob: false)
     }
-    READ_SAMPLESHEET(params.samplesheet, donor)
-    cohort = READ_SAMPLESHEET.out.cells.toList().map { rows ->
-        if (rows.size() < 2 || rows.collect { it[0].cell_id }.toSet().size() != rows.size()) {
-            error 'Conbase requires at least two cells with unique cell IDs'
-        }
-        if (rows.collect { it[1] }.toSet().size() != rows.size()) {
-            error 'Each cell must have a distinct BAM path'
-        }
-        tuple(donor, rows.collect { it[0] }, rows.collect { it[1] }, rows.collect { it[2] })
-    }
-    PREPARE_NORMAL_BAM(donor, params.normal_bam, params.cram, params.fasta)
-    CONBASE_PREPARE(cohort, PREPARE_NORMAL_BAM.out.bam, source)
+    ANALYZE_CALLS(tuple(donor, stats), tuple(donor, source))
+}
+
+workflow CONBASE {
+    COLLECT_EVIDENCE(donorId())
+    ANALYZE_CALLS(COLLECT_EVIDENCE.out.stats, COLLECT_EVIDENCE.out.configured)
 }
 
 workflow NORMAL_BAM {
@@ -136,5 +138,5 @@ workflow GATHER_GERMLINE {
 }
 
 workflow {
-    CONBASE()
+    NORMALIZE_CONBASE()
 }
