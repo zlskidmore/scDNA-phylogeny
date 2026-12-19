@@ -6,6 +6,8 @@ This project is a stepwise Nextflow port of the Walter Lab single-cell DNA analy
 
 The repository includes germline preparation, Conbase, single-cell HaplotypeCaller, SCAN2, recounting, consensus and Sequoia/MPBoot. See [downstream commands and validation boundaries](docs/downstream.md). Historical checkpoint replay is validated separately from fresh alignment-to-tree runs.
 
+For standalone SCAN2, see [WashU and local Docker execution](docs/downstream.md#scan2).
+
 Already have NR and NV matrices? [Run Sequoia locally with Docker](docs/downstream.md#run-sequoia-from-depth-matrices) or use the WashU profile.
 
 ## Analysis overview
@@ -27,6 +29,7 @@ The three callers contribute to distinct downstream products.
 | `main.nf` | Connect the analysis stages |
 | `nextflow.config` | Shared defaults |
 | `conf/washu.config` | WashU LSF and container settings |
+| `conf/scan2_docker.config` | Standalone SCAN2 on local Docker |
 | `modules/` | Individual processes grouped by analysis stage |
 | `subworkflows/` | Connect related processes as the workflow grows |
 | `bin/` | Helper scripts invoked by processes |

@@ -7,15 +7,11 @@ bulk=$4
 list=$5
 ref=$6
 res=$7
-mounts=$8
-image=$9
+shift 7
 cd "$run"
-unset LSF_DOCKER_PORTS
-export LSF_DOCKER_NETWORK=host LSF_DOCKER_IPC=host LSF_DOCKER_VOLUMES="$mounts"
 export OPENBLAS_NUM_THREADS=1
 export HOME="$run/.home" XDG_CACHE_HOME="$run/.cache" XDG_CONFIG_HOME="$run/.config"
 mkdir -p "$HOME" "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME"
-command -v bsub >/dev/null || { echo "Nested bsub unavailable in master" >&2; exit 1; }
 
 # Locate the image's SCAN2 environment and supply python if only python3 exists.
 bin=
@@ -48,5 +44,5 @@ done < "$list"
 "$bin" -d "$name" validate
 cd "$name"
 mkdir -p out err
-cluster="bsub -q general -G compute-oncology -n {threads} -M {resources.mem_mb} -R 'select[mem>{resources.mem_mb}] rusage[mem={resources.mem_mb}] span[hosts=1]' -oo out/%J.out -eo err/%J.err -a 'docker($image)'"
-"$bin" run --joblimit "$limit" --cluster "$cluster"
+# Optional scheduler arguments come from the execution profile.
+"$bin" run --joblimit "$limit" "$@"

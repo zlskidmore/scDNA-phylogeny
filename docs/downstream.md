@@ -1,6 +1,6 @@
-# Downstream workflows on WashU
+# Downstream workflows
 
-Start each independent run in a fresh directory on shared storage. Keep donor parameters and manifests private. Mount both the logical and physical paths to the project, inputs, reference resources, work directory and outputs. Use the WashU setup in the README. Supply one donor per run.
+On WashU, start each independent run in a fresh directory on shared storage. Keep donor parameters and manifests private. Mount both the logical and physical paths to the project, inputs, reference resources, work directory and outputs. Use the WashU setup in the README. Supply one donor per run.
 
 Use a private JSON parameter file for repeated runs. Its keys are the parameter names below without leading dashes. Give file inputs absolute paths. For example, after setting `project` to the checkout on WashU, run
 
@@ -29,9 +29,20 @@ Five single-cell quality filters precede PASS selection. Subtraction uses positi
 
 ## SCAN2
 
-`SCAN2_MASTER` is an independent, opt-in WashU entry point. The worker launches its own nested Snakemake jobs. Check existing masters, child jobs, logs and locks first. Do not start a second master for an active analysis. Set LSF_DOCKER_NETWORK and LSF_DOCKER_IPC to host for this invocation only. Provide an explicit `scan2_joblimit` that fits the available group job slots, plus `donor_id`, `samplesheet`, `normal_bam` or `cram`, `fasta` and `scan2_resources`. Use unique BAM basenames and specify sample_id when the BAM SM differs from cell_id. The resource directory needs common_all_20180418.vcf and its .idx, eagle_1000g_panel, genetic_map_hg38_withX.txt.gz and all_sequences.6Mbp.bed. Children need access to the shared task directory and all staged source paths.
+The `SCAN2_MASTER` entry point runs raw calling. Both profiles use the same pinned SCAN2 image and Snakemake rules, including GATK4 joint calling at minimum mapping qualities 1 and 60, Eagle phasing and the historical hg38 intervals. Only the scheduling changes. Keep a separate work and output directory for each donor and backend. Check for existing masters and child jobs before restarting.
 
-After successful completion, run `SCAN2` with `scan2_objects` pointing to the call_mutations directory, `cell_names` pointing to the validated object names and `donor_id`. Existing runs can start at `rescued_muts` instead. The rescue target FDR is 0.01. Primary SNVs with pass or rescue set are retained. Provide `scan2_counts` for saved counts or `samplesheet` plus `fasta` for a new recount. Without either, this stops at the site list. SCAN2 normalization uses coverage ≥ 6 and alternate depth ≥ 3. The master and rescue launch code has only been exercised with mock tools. Processing existing rescued calls with real counts was tested on WashU.
+Supply `donor_id`, `samplesheet`, `normal_bam` or `cram`, `fasta` and `scan2_resources`. Use distinct BAM basenames without spaces and supply `sample_id` when the read group SM differs from `cell_id`. The resource directory needs `common_all_20180418.vcf` and its `.idx`, `eagle_1000g_panel/`, `genetic_map_hg38_withX.txt.gz` and `all_sequences.6Mbp.bed`.
+
+**WashU** uses `-profile washu` for `FULL` and `SCAN2_MASTER`. Keep the shared Docker mounts and host networking/IPC described in [the run instructions](full.md#launch). Set `scan2_joblimit` explicitly for the child jobs. The submission template in `conf/washu.config` retains the original queue, group, per-rule memory and thread requests.
+
+**Local Docker** runs Snakemake inside one Linux AMD64 container without LSF. Use a dedicated machine with enough memory and disk for the full analysis. The local CPU budget defaults to four and is independent of the WashU job limit. It does not impose a memory limit. This profile covers the two standalone SCAN2 entry points only. The integrated `FULL` workflow still uses WashU.
+
+```bash
+nextflow run main.nf -entry SCAN2_MASTER -profile scan2_docker \
+    -params-file scan2.json --scan2_local_cpus 4
+```
+
+After successful completion, use the same profile and run `SCAN2` with `scan2_objects` pointing to the call_mutations directory, `cell_names` pointing to the validated object names and `donor_id`. Existing runs can start at `rescued_muts` instead. The rescue target FDR is 0.01. Primary SNVs with pass or rescue set are retained. Provide `scan2_counts` for saved counts or `samplesheet` plus `fasta` for a new recount. Without either, this stops at the site list. SCAN2 normalization uses coverage ≥ 6 and alternate depth ≥ 3. The two scheduling modes were checked with mock commands. Real local SCAN2 execution and agreement with historical calls still need validation. Processing existing rescued calls with real counts was tested on WashU.
 
 ## Recount, depth matrices and Sequoia
 

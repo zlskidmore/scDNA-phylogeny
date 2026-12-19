@@ -274,7 +274,16 @@ workflow RECOUNT {
     COUNT_SITES(requests, READ_SAMPLESHEET.out.cells, recountReference())
 }
 
-def scanMounts() {
+def scanExecution() {
+    def profiles = workflow.profile.tokenize(',')
+    if (profiles.contains('scan2_docker')) {
+        if (profiles.contains('washu')) error 'Choose one SCAN2 execution profile'
+        if (!(params.scan2_local_cpus?.toString() ==~ /[1-9][0-9]*/)) {
+            error 'Specify a positive integer for --scan2_local_cpus'
+        }
+        return [mode: 'local', limit: params.scan2_local_cpus as int]
+    }
+    if (!profiles.contains('washu')) error 'Use -profile washu or -profile scan2_docker for raw SCAN2'
     if (!(params.scan2_joblimit?.toString() ==~ /[1-9][0-9]*/)) {
         error 'Specify --scan2_joblimit for the nested SCAN2 scheduler'
     }
@@ -282,12 +291,12 @@ def scanMounts() {
     if (!mounts || !(mounts ==~ /[A-Za-z0-9_ .:\/-]+/) || System.getenv('LSF_DOCKER_NETWORK') != 'host' || System.getenv('LSF_DOCKER_IPC') != 'host') {
         error 'SCAN2 master requires WashU shared mounts and host network and IPC settings'
     }
-    return mounts
+    return [mode: 'lsf', limit: params.scan2_joblimit, mounts: mounts]
 }
 
 workflow SCAN2_MASTER {
     donor = donorId()
-    mounts = scanMounts()
+    execution = scanExecution()
     resources = requiredFile('scan2_resources')
     ref = referenceFiles()
     READ_SAMPLESHEET(requiredFile('samplesheet'), donor)
@@ -295,10 +304,11 @@ workflow SCAN2_MASTER {
         if (rows.any { !it[1].name.endsWith('.bam') || it[1].name.contains(' ') }) {
             error 'Use .bam filenames without spaces for the raw SCAN2 worker'
         }
+        if (rows.collect { it[1].name }.toSet().size() != rows.size()) error 'SCAN2 needs unique BAM filenames'
         tuple(rows.collect { it[0].sample_id }, rows.collect { it[1] }, rows.collect { it[2] })
     }
     PREPARE_NORMAL_BAM(donor, params.normal_bam, params.cram, params.fasta)
-    START_SCAN2(donor, cells, PREPARE_NORMAL_BAM.out.bam, ref, resources, params.scan2_joblimit, mounts)
+    START_SCAN2(donor, cells, PREPARE_NORMAL_BAM.out.bam, ref, resources, execution, file("${projectDir}/bin/scan2_worker.sh"))
 }
 
 workflow HC4K {
@@ -328,7 +338,7 @@ workflow FULL {
         objectRoot = requiredFile('scan2_objects')
     } else {
         resourceDir = requiredFile('scan2_resources')
-        mounts = scanMounts()
+        execution = scanExecution()
     }
 
     PREPARE_CALLER(donor)
@@ -357,7 +367,7 @@ workflow FULL {
             ids.collect { file("${objectRoot}/${it}/scan2_object.rda", checkIfExists: true, glob: false) }
         }
     } else {
-        START_SCAN2(donor, scanCells, normal, ref, resourceDir, params.scan2_joblimit, mounts)
+        START_SCAN2(donor, scanCells, normal, ref, resourceDir, execution, file("${projectDir}/bin/scan2_worker.sh"))
         objects = START_SCAN2.out.objects.map { paths -> paths.sort { it.parent.name } }
     }
     SCAN2_RESCUE(donor, objects, labels)

@@ -1,4 +1,4 @@
-// WashU only. SCAN2's own Snakemake scheduler submits the child jobs.
+// SCAN2 keeps the same Snakemake rules on both backends.
 process START_SCAN2 {
     tag "$donor"
     publishDir "${params.outdir}/scan2", mode: 'copy'
@@ -9,14 +9,28 @@ process START_SCAN2 {
     tuple val(normal_id), path(normal), path(normal_bai)
     tuple path(fasta), path(fai), path(dict)
     path 'resources'
-    val limit
-    val mounts
+    val execution
+    path 'scan2_worker.sh'
 
     output:
     path 'analysis/call_mutations/*/scan2_object.rda', emit: objects
     path 'object_names.txt', emit: names
 
     script:
+    def setup = ''
+    def schedulerArgs
+    if (execution.mode == 'lsf') {
+        if (!task.ext.scan2_cluster) error 'Missing SCAN2 cluster submission template'
+        setup = """
+        command -v bsub >/dev/null || { echo 'Nested bsub unavailable in master' >&2; exit 1; }
+        unset LSF_DOCKER_PORTS
+        export LSF_DOCKER_NETWORK=host LSF_DOCKER_IPC=host LSF_DOCKER_VOLUMES="${execution.mounts}"
+        """
+        schedulerArgs = '--cluster "' + task.ext.scan2_cluster + '"'
+    } else {
+        // SCAN2 forwards --joblimit as --jobs. Give local Snakemake the same core budget.
+        schedulerArgs = '--snakemake-args " --cores ' + execution.limit + '"'
+    }
     """
     set -eo pipefail
     test -s resources/common_all_20180418.vcf
@@ -25,11 +39,13 @@ process START_SCAN2 {
     test -s resources/genetic_map_hg38_withX.txt.gz
     test -d resources/eagle_1000g_panel
     printf '%s\\n' "\$PWD"/cells/*.bam > cells.list
-    bash "${projectDir}/bin/scan2_worker.sh" "\$PWD" analysis ${limit} \\
-        "\$PWD/${normal}" "\$PWD/cells.list" "\$PWD/${fasta}" "\$PWD/resources" \\
-        "${mounts}" 'gru4/scan2v1.1_a2@sha256:03f9c29f94d5b750941c575531bbab5195df805c26abe28406036c9596cfaee6'
-    find analysis/call_mutations -mindepth 2 -maxdepth 2 -name scan2_object.rda -size +0c -printf '%h\\n' \\
-        | sed 's|.*/||' | LC_ALL=C sort > object_names.txt
+    ${setup}
+    bash scan2_worker.sh "\$PWD" analysis ${execution.limit} \\
+        "\$PWD/${normal}" "\$PWD/cells.list" "\$PWD/${fasta}" "\$PWD/resources" ${schedulerArgs}
+    for obj in analysis/call_mutations/*/scan2_object.rda; do
+        test -s "\$obj" || exit 1
+        basename "\$(dirname "\$obj")"
+    done | LC_ALL=C sort > object_names.txt
     diff <(printf '%s\\n' ${ids.join(' ')} | LC_ALL=C sort) object_names.txt
     """
 }
