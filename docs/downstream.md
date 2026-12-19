@@ -1,6 +1,6 @@
 # Downstream workflows on WashU
 
-Start each independent run in a fresh directory on shared storage. Keep donor parameters and manifests private. Mount both the logical and physical paths to the project, inputs, reference resources, work directory and outputs. Include `/opt/thpc:/opt/thpc` for Sequoia. Use the WashU setup in the README. Supply one donor per run.
+Start each independent run in a fresh directory on shared storage. Keep donor parameters and manifests private. Mount both the logical and physical paths to the project, inputs, reference resources, work directory and outputs. Use the WashU setup in the README. Supply one donor per run.
 
 Use a private JSON parameter file for repeated runs. Its keys are the parameter names below without leading dashes. Give file inputs absolute paths. For example, after setting `project` to the checkout on WashU, run
 
@@ -38,8 +38,23 @@ After successful completion, run `SCAN2` with `scan2_objects` pointing to the ca
 1. `RECOUNT` takes `donor_id`, `samplesheet`, `fasta` with .fai and one or more of `conbase_sites`, `hc4k_sites`, `scan2_sites`. Each is a tab-separated CHROM, POS, REF, ALT table with a header and one-based positions. Use the historical Conbase-het, HC4K and rescued SCAN2 lists for replication. Each site list is converted into zero-based BED intervals for bam-readcount and one-based positions for the count tables. Two recount jobs may run concurrently. Outputs are under `counts/{conbase,hc4k,scan2}`.
 2. `MATRICES` requires `donor_id`, all three site tables, the corresponding directories `conbase_counts`, `hc4k_counts`, `scan2_counts`, and `bulk_nr` and `bulk_nv` with CHROM, POS, REF, ALT columns for bulk exclusion. Each count directory should contain exactly one .counts per cell with columns CHROM, POS, cov, A, C, T, G, N. Use the same cells in every directory. Historical filenames containing _sc_ followed by digits are reduced to sc_<number> for Sequoia. Missing coverage has NR=0 and NV=0. Reference support has positive NR and NV=0.
 3. Optional `bulk_presence` adds the separate historical wide matrix. This uses coverage ≥ 1 and alternate depth ≥ 1, with -1 for missing coverage. The SOP comparison had 24,542 rows and 54,997 distinct present calls. A later archived job used different SCAN2 sites and 6/3 cutoffs, producing a different file at the same reference path.
-4. `SEQUOIA` accepts the matrix inputs above or an existing pair `nr`, `nv`. Also supply `donor_id`, `phylogeny_script` (the lab build_phylogeny.R), `mpboot` (executable file) and `r_libs` (the lab R 4.4 library directory). Use the matching WashU THPC runtime with R 4.4.2 and R-bundle-CRAN/2024.11. The process uses min_cov 5 and germline_cutoff 1. Tree files, branch assignments and plots are under `sequoia/phylogeny/`.
+4. `SEQUOIA` accepts the same inputs as `MATRICES` or a precomputed pair of depth matrices as shown below.
+
+## Run Sequoia from depth matrices
+
+For local Docker, run from the repository root with Nextflow and an AMD64 runtime supporting AVX. The `sequoia_docker` profile covers Sequoia and its matrix preparation steps only. Use `-profile washu` instead for LSF.
+
+```bash
+nextflow run main.nf -entry SEQUOIA -profile sequoia_docker \
+    --donor_id example \
+    --nr /path/to/3callersnobulk_totaldepth.tsv \
+    --nv /path/to/3callersnobulk_variantdepth.tsv
+```
+
+Use matching tab-separated matrices with a header of cell IDs and rows beginning with a site ID such as `1_12345_A_G`. The site column has no header. Sequoia infers sex from mean depth, so the matrices need autosomal sites and sites on X or Y. Find filtered matrices, branch assignments, the MPBoot tree and PDFs under `results/sequoia/phylogeny/`.
+
+Both profiles use the digest pinned in `nextflow.config` for [zlskidmore/sequoia:29a62df](https://github.com/zlskidmore/bio-containers/tree/main/sequoia). The image supplies R 4.5.3, the upstream script, treemut and MPBoot. The workflow sets `--min_cov=5`, `--germline_cutoff=1` and `--min_clonal_mut=20` to preserve the lab settings. The upstream default for the last option is 35. Remove the old `phylogeny_script`, `mpboot` and `r_libs` keys from private parameter files. No R module, local R library or THPC mount is needed for this step.
 
 ## Validation boundary
 
-The historical 14-cell replay reproduced the three caller tables, 94,211 OR calls, the 23,836-site NR/NV pair, 22,312 filtered sites and 18,452 branch assignments. Tree topology and branch lengths matched. Bootstrap labels varied. These checks started at saved caller and count checkpoints. New-donor MT9 generation, caller-specific site set selection and matched bulk exclusion data require separate provenance. A raw, end-to-end validation remains necessary before optimization.
+The historical 14-cell replay with the earlier WashU R environment reproduced the three caller tables, 94,211 OR calls, the 23,836-site NR/NV pair, 22,312 filtered sites and 18,452 branch assignments. Tree topology and branch lengths matched. Bootstrap labels varied. These checks started at saved caller and count checkpoints. New-donor MT9 generation, caller-specific site set selection and matched bulk exclusion data require separate provenance. A raw, end-to-end validation remains necessary before optimization.

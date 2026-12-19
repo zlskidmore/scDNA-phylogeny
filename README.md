@@ -6,6 +6,8 @@ This project is a stepwise Nextflow port of the Walter Lab single-cell DNA analy
 
 The repository includes germline preparation, Conbase, single-cell HaplotypeCaller, SCAN2, recounting, consensus and Sequoia/MPBoot. See [downstream commands and validation boundaries](docs/downstream.md). Historical checkpoint replay is validated separately from fresh alignment-to-tree runs.
 
+Already have NR and NV matrices? [Run Sequoia locally with Docker](docs/downstream.md#run-sequoia-from-depth-matrices) or use the WashU profile.
+
 ## Analysis overview
 
 The analysis starts with single-cell alignments, a matched bulk normal and a reference genome. Bulk germline markers support Conbase. HaplotypeCaller uses per-cell GVCFs, joint genotyping and normal subtraction. SCAN2 includes rescue and read counting.

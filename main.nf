@@ -188,7 +188,7 @@ workflow SEQUOIA {
         DEPTH_INPUTS(donor)
         matrices = DEPTH_INPUTS.out.matrices
     }
-    SEQUOIA_TREE(donor, matrices, requiredFile('phylogeny_script'), requiredFile('mpboot'), requiredFile('r_libs').toString())
+    SEQUOIA_TREE(donor, matrices, file("${projectDir}/bin/check_depths.py"))
 }
 
 def referenceFiles() {
@@ -317,9 +317,6 @@ workflow FULL {
     if (params.chromosomes) error 'FULL always calls the complete primary chromosome set'
     ref = referenceFiles()
     db = dbsnpReference()
-    scriptR = requiredFile('phylogeny_script')
-    mpboot = requiredFile('mpboot')
-    libs = requiredFile('r_libs').toString()
     bulk = requiredFile('bulk_sites')
     if (params.hc_annotated) {
         SELECT_HC4K(donor, requiredFile('hc_annotated'))
@@ -381,7 +378,7 @@ workflow FULL {
         HISTORICAL_MERGE(donor, cb, hc, sc, requiredFile('bulk_presence'))
     }
     BUILD_DEPTHS(donor, cb, hc, sc, tuple(bulk, bulk))
-    SEQUOIA_TREE(donor, BUILD_DEPTHS.out.matrices, scriptR, mpboot, libs)
+    SEQUOIA_TREE(donor, BUILD_DEPTHS.out.matrices, file("${projectDir}/bin/check_depths.py"))
 }
 
 workflow {

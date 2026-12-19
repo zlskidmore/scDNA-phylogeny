@@ -18,16 +18,14 @@ Create a private Nextflow parameter JSON outside version control. Use absolute p
 | scan2_joblimit | Explicit positive child job limit for the nested Snakemake scheduler |
 | hc_annotated or hc4k_sites | Normal-annotated MT9 TSV for HC4K selection or a verified four-column site table |
 | bulk_sites | Matched common bulk SNVs with CHROM, POS, REF, ALT columns. The historical set equals both original bulk depth site sets. |
-| phylogeny_script, mpboot, r_libs | Lab build_phylogeny.R, MPBoot executable file and matching R library directory |
 
 For historical cohort prefixes, enable `historical_cell_names` and use the short donor_sc_number as cell_id with the full alignment ID in sample_id. Other runs should use the same IDs across all callers. Supply `bulk_presence` to request the separate historical wide matrix. To restart from saved SCAN2 cell objects instead of submitting a new master, set `scan2_objects` to the call_mutations directory containing one subdirectory per sample_id. That path requires no job limit or SCAN2 reference bundle.
 
 ## Launch
 
-Use a fresh shared launch directory. Follow the WashU setup in the README, include the physical and logical mounts for all inputs and work paths, and mount /opt/thpc for R. The raw master needs host networking and IPC. Check active master and child jobs first. The cluster enforces a user slot limit across concurrent projects.
+Use a fresh shared launch directory. Follow the WashU setup in the README and include the physical and logical mounts for all inputs and work paths. Sequoia uses the [pinned Docker image](downstream.md#run-sequoia-from-depth-matrices). The raw master needs host networking and IPC. Check active master and child jobs first. The cluster enforces a user slot limit across concurrent projects.
 
 ```bash
-export LSF_DOCKER_VOLUMES="/opt/thpc:/opt/thpc $LSF_DOCKER_VOLUMES"
 export LSF_DOCKER_NETWORK=host LSF_DOCKER_IPC=host
 nextflow run "$project/main.nf" -entry FULL -profile washu \
     -params-file "$run_config" -ansi-log false -with-trace -with-report
