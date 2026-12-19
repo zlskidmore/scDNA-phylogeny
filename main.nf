@@ -1,3 +1,4 @@
+include { SCAN2_GATK_CALLS } from './subworkflows/scan2_gatk'
 include { BOTH_CONBASE } from './subworkflows/both_conbase'
 include { SELECT_HC4K } from './modules/haplotypecaller/hc4k'
 
@@ -275,6 +276,8 @@ workflow RECOUNT {
 }
 
 def scanExecution() {
+    if (!(params.scan2_gatk in ['native', 'nextflow'])) error 'Use --scan2_gatk native or nextflow'
+    if (params.scan2_chunk != null) error '--scan2_chunk is restricted to -entry SCAN2_GATK'
     def profiles = workflow.profile.tokenize(',')
     if (profiles.contains('scan2_docker')) {
         if (profiles.contains('washu')) error 'Choose one SCAN2 execution profile'
@@ -294,11 +297,11 @@ def scanExecution() {
     return [mode: 'lsf', limit: params.scan2_joblimit, mounts: mounts]
 }
 
-workflow SCAN2_MASTER {
-    donor = donorId()
-    execution = scanExecution()
-    resources = requiredFile('scan2_resources')
-    ref = referenceFiles()
+workflow SCAN2_INPUTS {
+    take:
+    donor
+
+    main:
     READ_SAMPLESHEET(requiredFile('samplesheet'), donor)
     cells = READ_SAMPLESHEET.out.cells.toList().map { rows ->
         if (rows.any { !it[1].name.endsWith('.bam') || it[1].name.contains(' ') }) {
@@ -308,7 +311,47 @@ workflow SCAN2_MASTER {
         tuple(rows.collect { it[0].sample_id }, rows.collect { it[1] }, rows.collect { it[2] })
     }
     PREPARE_NORMAL_BAM(donor, params.normal_bam, params.cram, params.fasta)
-    START_SCAN2(donor, cells, PREPARE_NORMAL_BAM.out.bam, ref, resources, execution, file("${projectDir}/bin/scan2_worker.sh"))
+    emit:
+    cohort = cells
+    normal = PREPARE_NORMAL_BAM.out.bam
+}
+
+// Validation entry point. Never feed a partial genome to SCAN2.
+workflow SCAN2_GATK {
+    donor = donorId()
+    SCAN2_INPUTS(donor)
+    SCAN2_GATK_CALLS(SCAN2_INPUTS.out.cohort, SCAN2_INPUTS.out.normal,
+                     referenceFiles(), requiredFile('scan2_resources'))
+}
+
+workflow RUN_SCAN2 {
+    take:
+    donor
+    cells
+    normal
+    ref
+    resources
+    execution
+
+    main:
+    if (params.scan2_gatk == 'nextflow') {
+        SCAN2_GATK_CALLS(cells, normal, ref, resources)
+        vcfs = SCAN2_GATK_CALLS.out.files
+    } else {
+        vcfs = []
+    }
+    START_SCAN2(donor, cells, normal, ref, resources, execution, file("${projectDir}/bin/scan2_worker.sh"), vcfs)
+
+    emit:
+    objects = START_SCAN2.out.objects
+}
+
+workflow SCAN2_MASTER {
+    donor = donorId()
+    execution = scanExecution()
+    SCAN2_INPUTS(donor)
+    RUN_SCAN2(donor, SCAN2_INPUTS.out.cohort, SCAN2_INPUTS.out.normal,
+              referenceFiles(), requiredFile('scan2_resources'), execution)
 }
 
 workflow HC4K {
@@ -359,16 +402,16 @@ workflow FULL {
 
     scanCells = cohort.map { id, metadata, bams, indexes ->
         if (bams.collect { it.name }.toSet().size() != bams.size()) error 'SCAN2 needs unique BAM filenames'
-        tuple(metadata.collect { it.sample_id }.sort(), bams, indexes)
+        tuple(metadata.collect { it.sample_id }, bams, indexes)
     }
-    labels = scanCells.map { ids, bams, indexes -> ids }
+    labels = scanCells.map { ids, bams, indexes -> ids.toSorted() }
     if (params.scan2_objects) {
         objects = labels.map { ids ->
             ids.collect { file("${objectRoot}/${it}/scan2_object.rda", checkIfExists: true, glob: false) }
         }
     } else {
-        START_SCAN2(donor, scanCells, normal, ref, resourceDir, execution, file("${projectDir}/bin/scan2_worker.sh"))
-        objects = START_SCAN2.out.objects.map { paths -> paths.sort { it.parent.name } }
+        RUN_SCAN2(donor, scanCells, normal, ref, resourceDir, execution)
+        objects = RUN_SCAN2.out.objects.map { paths -> paths.sort { it.parent.name } }
     }
     SCAN2_RESCUE(donor, objects, labels)
     SCAN2_SITES(SCAN2_RESCUE.out.rescued)

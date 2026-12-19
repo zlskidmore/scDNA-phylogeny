@@ -44,6 +44,23 @@ nextflow run main.nf -entry SCAN2_MASTER -profile scan2_docker \
 
 After successful completion, use the same profile and run `SCAN2` with `scan2_objects` pointing to the call_mutations directory, `cell_names` pointing to the validated object names and `donor_id`. Existing runs can start at `rescued_muts` instead. The rescue target FDR is 0.01. Primary SNVs with pass or rescue set are retained. Provide `scan2_counts` for saved counts or `samplesheet` plus `fasta` for a new recount. Without either, this stops at the site list. SCAN2 normalization uses coverage ≥ 6 and alternate depth ≥ 3. The two scheduling modes were checked with mock commands. Real local SCAN2 execution and agreement with historical calls still need validation. Processing existing rescued calls with real counts was tested on WashU.
 
+### Optional Nextflow GATK scatter and gather
+
+Keep `--scan2_gatk native` (default) for historical reproduction. `SCAN2_MASTER` and `FULL` accept `--scan2_gatk nextflow` for an experimental handoff. The latter option applies only when generating fresh SCAN2 objects. Use a separate launch and output directory for each validation run. Changing the workflow can invalidate existing task hashes.
+
+First run one interval on the historical alignments. Use the same FASTA, dbSNP, interval BED, samplesheet and indexed normal as the native run. Set `normal_sample` to the normal BAM's SM if it differs from `<donor_id>_normal`. Keep the existing WashU shared mounts. The following entry point stops after gathering, without launching Snakemake.
+
+```bash
+nextflow run "$project/main.nf" -profile washu -entry SCAN2_GATK \
+    -params-file "$run_config" --scan2_chunk 1 --outdir check-scan2 -with-trace
+```
+
+The chunk number is the one-based non-comment row in `all_sequences.6Mbp.bed`. Its zero-based half-open coordinates become a one-based inclusive interval. The first historical interval is chr1:1-6000000. Compare both MQ1 and MQ60 outputs under `check-scan2/scan2/validation/chunk1/` with the original shard records or the corresponding records from the native gathered VCFs. Check the sample header, chromosome, position, alleles, quality, filters, INFO, FORMAT and genotypes. Account for run-specific metadata and boundary-spanning records. Do not use a single interval for downstream analysis.
+
+Omit `--scan2_chunk` to run every BED row. The historical BED gives 982 HaplotypeCaller tasks and two GatherVcfs tasks. Both passes include the normal and every single cell in sample-ID order. Each uses the pinned SCAN2 image, the original soft-clip exclusion, dbSNP and direct multisample calling. Gathering requires all expected chunks in numeric order. The published files are `scan2/gatk/hc_raw.mmq{1,60}.vcf` and their `.idx` files. Keep the work directory for resume and allow disk space for shards, gathered VCFs and published copies. Nextflow schedules these tasks independently of the nested `scan2_joblimit`.
+
+After full VCF comparison, run `SCAN2_MASTER` with `--scan2_gatk nextflow` to validate the handoff. Changing entry points may recompute tasks. The master uses its own task-local copy of the SCAN2 rules with the two GATK producers disabled. Both VCFs and indexes must be present. Use Nextflow trace data for those stages instead of Snakemake benchmarks. DepthOfCoverage, phasing, modeling, mutation calling and rescue remain native. Check that the Snakemake job list omits `gatk_scatter` and `gatk_gather`, then compare per-cell calls and rescued variants to the historical analysis before considering a default change.
+
 ## Recount, depth matrices and Sequoia
 
 1. `RECOUNT` takes `donor_id`, `samplesheet`, `fasta` with .fai and one or more of `conbase_sites`, `hc4k_sites`, `scan2_sites`. Each is a tab-separated CHROM, POS, REF, ALT table with a header and one-based positions. Use the historical Conbase-het, HC4K and rescued SCAN2 lists for replication. Each site list is converted into zero-based BED intervals for bam-readcount and one-based positions for the count tables. Two recount jobs may run concurrently. Outputs are under `counts/{conbase,hc4k,scan2}`.

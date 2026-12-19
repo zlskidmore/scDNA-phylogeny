@@ -15,6 +15,7 @@ Create a private Nextflow parameter JSON outside version control. Use absolute p
 | fasta | Reference FASTA, adjacent .fai and sibling .dict |
 | dbsnp | Common dbSNP VCF.gz and adjacent .tbi |
 | scan2_resources | Directory containing the uncompressed SCAN2 dbSNP VCF and index, Eagle resources and 6 Mb BED described in [downstream.md](downstream.md) |
+| scan2_gatk | Optional. Keep `native` for the historical workflow. See [experimental Nextflow scatter and gather](downstream.md#optional-nextflow-gatk-scatter-and-gather). |
 | scan2_joblimit | Explicit positive child job limit for the nested Snakemake scheduler |
 | hc_annotated or hc4k_sites | Normal-annotated MT9 TSV for HC4K selection or a verified four-column site table |
 | bulk_sites | Matched common bulk SNVs with CHROM, POS, REF, ALT columns. The historical set equals both original bulk depth site sets. |

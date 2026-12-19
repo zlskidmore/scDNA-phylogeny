@@ -33,7 +33,7 @@ while IFS= read -r bam; do
     args+=(--sc-bam "$bam")
 done < "$list"
 
-# Match the historical Eagle phasing, 6 Mb intervals and internal joint calling.
+# Keep the historical configuration for both GATK backends.
 "$bin" -d "$name" init
 "$bin" -d "$name" config --verbose --ref "$ref" \
     --dbsnp "$res/common_all_20180418.vcf" --phaser eagle \
@@ -44,5 +44,45 @@ done < "$list"
 "$bin" -d "$name" validate
 cd "$name"
 mkdir -p out err
-# Optional scheduler arguments come from the execution profile.
-"$bin" run --joblimit "$limit" "$@"
+if [[ "${SCAN2_GATK_MODE:-native}" == native ]]; then
+    exec "$bin" run --joblimit "$limit" "$@"
+fi
+
+# Present both VCFs as existing inputs. The native --gatk-vcf option covers MQ60 only.
+[[ "$SCAN2_GATK_MODE" == nextflow ]]
+mkdir -p gatk rules
+for mq in 1 60; do
+    for suffix in vcf vcf.idx; do
+        file="hc_raw.mmq${mq}.${suffix}"
+        test -s "$run/precalled/$file"
+        ln -s "$run/precalled/$file" "gatk/$file"
+    done
+done
+
+# Use a private copy of the pinned rules. Remove only the two GATK producers.
+src="$(dirname "$bin")/../lib/scan2"
+cp "$src"/Snakefile "$src"/snakefile.* rules/
+grep -qx 'include: "snakefile.select_gatk"' rules/snakefile.call_mutations
+grep -qx '    include: "snakefile.gatk4_joint"' rules/snakefile.select_gatk
+test "$(grep -c '^rule ' rules/snakefile.gatk4_joint)" = 2
+grep -qx 'rule gatk_scatter:' rules/snakefile.gatk4_joint
+grep -qx 'rule gatk_gather:' rules/snakefile.gatk4_joint
+echo '# Raw joint VCFs supplied by Nextflow' > rules/snakefile.gatk4_joint
+
+# Snakemake has no timings for the Nextflow tasks. Keep its downstream metrics.
+python - "$src/collect_benchmarks.sh" <<'PYTHON'
+from pathlib import Path
+import sys
+text = Path(sys.argv[1]).read_text()
+start = text.index('    echo "GATK (MMQ >= 60)"', text.index('elif [ "x$analysis" == "xcall_mutations"'))
+stop = text.index('    echo "Depth profiling"', start)
+text = (text[:start] + text[stop:]).replace('head -1 $sd/gatk/gather_benchmark.mmq60.tsv',
+                                            'head -1 $sd/depth_profile/benchmark_joint_depth_matrix.txt')
+Path('rules/collect_benchmarks.sh').write_text(text)
+rules = Path('rules/snakefile.call_mutations')
+command = '{config[scripts]}/collect_benchmarks.sh'
+if rules.read_text().count(command) != 1:
+    raise SystemExit('Unexpected SCAN2 benchmark rule')
+rules.write_text(rules.read_text().replace(command, 'bash rules/collect_benchmarks.sh'))
+PYTHON
+exec "$bin" --snakefile "$PWD/rules/Snakefile" run --joblimit "$limit" "$@"

@@ -11,6 +11,7 @@ process START_SCAN2 {
     path 'resources'
     val execution
     path 'scan2_worker.sh'
+    path(precalled, stageAs: 'precalled/*')
 
     output:
     path 'analysis/call_mutations/*/scan2_object.rda', emit: objects
@@ -40,6 +41,7 @@ process START_SCAN2 {
     test -d resources/eagle_1000g_panel
     printf '%s\\n' "\$PWD"/cells/*.bam > cells.list
     ${setup}
+    export SCAN2_GATK_MODE="${params.scan2_gatk}"
     bash scan2_worker.sh "\$PWD" analysis ${execution.limit} \\
         "\$PWD/${normal}" "\$PWD/cells.list" "\$PWD/${fasta}" "\$PWD/resources" ${schedulerArgs}
     for obj in analysis/call_mutations/*/scan2_object.rda; do
