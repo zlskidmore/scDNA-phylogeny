@@ -16,6 +16,14 @@ workflow READ_SAMPLESHEET {
             def bai = file("${bam}.bai", checkIfExists: true, glob: false)
             tuple(meta, bam, bai)
         }
+        .toList()
+        .flatMap { rows ->
+            if (!rows || rows.collect { it[0].cell_id }.toSet().size() != rows.size() ||
+                rows.collect { it[1] }.toSet().size() != rows.size()) {
+                error 'Expected a nonempty sheet with unique cell IDs and BAM paths'
+            }
+            rows
+        }
 
     emit:
     cells

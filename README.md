@@ -2,7 +2,7 @@
 
 This project is a stepwise Nextflow port of the Walter Lab single-cell DNA analysis. The goal is to reconstruct a donor’s cell lineage tree and assign somatic single-nucleotide variants to its branches.
 
-**Status** — Normal BAM preparation, Conbase preparation, statistics, analysis and normalization, bulk germline calling, VCF concatenation, SNP filter annotation, PASS/depth filtering, heterozygous SNP selection and dbSNP intersection are implemented. The other stages below are planned.
+**Status** — The repository includes germline preparation, Conbase, single-cell HaplotypeCaller, SCAN2, recounting, consensus and Sequoia/MPBoot. See [downstream commands and validation boundaries](docs/downstream.md). Historical checkpoint replay is validated separately from fresh alignment-to-tree runs.
 
 ## Analysis overview
 
@@ -152,7 +152,7 @@ nextflow run main.nf -entry CONBASE_ANALYZE -profile washu \
     --conbase_json check/conbase/calls/single_cell_mutations.json --outdir reanalysis
 ```
 
-This starts at analysis and runs normalization without BAMs or statistics collection. Only synthetic smoke tests have been performed on the split caller. Compare against the original pilot before optimizing.
+This starts at analysis and runs normalization without BAMs or statistics collection. Historical JSON reanalysis reproduced the saved normalized calls. Validation from the original alignments is a separate check.
 
 ## Run Conbase normalization
 

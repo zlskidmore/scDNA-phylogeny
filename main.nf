@@ -1,3 +1,21 @@
+include { SELECT_HC4K } from './modules/haplotypecaller/hc4k'
+
+include { START_SCAN2 } from './modules/scan2/master'
+
+include { COUNT_SITES } from './subworkflows/recount'
+
+include { SCAN2_RESCUE; SCAN2_SITES; SCAN2_NORMALIZE } from './modules/scan2/rescue'
+
+include { READ_SAMPLESHEET } from './subworkflows/read_samplesheet'
+include { SC_HAPLOTYPECALLER } from './modules/haplotypecaller/call'
+include { JOINT_HC } from './subworkflows/haplotypecaller'
+include { HC_NORMALIZE } from './modules/haplotypecaller/joint'
+
+include { BUILD_DEPTHS } from './modules/sequoia/matrices'
+include { SEQUOIA_TREE } from './modules/sequoia/tree'
+include { CONSENSUS_OR } from './modules/consensus/or'
+include { HISTORICAL_MERGE } from './modules/consensus/historical'
+
 include { PREPARE_CALLER; COLLECT_EVIDENCE; ANALYZE_CALLS } from './subworkflows/conbase'
 include { CONBASE_NORMALIZE } from './modules/conbase/normalize'
 include { GERMLINE_HAPLOTYPECALLER } from './modules/germline/haplotypecaller'
@@ -42,15 +60,20 @@ workflow CONBASE_STATS {
     COLLECT_EVIDENCE(donorId())
 }
 
+def configuredConbase() {
+    def root = requiredFile('conbase_dir')
+    ['bin', 'data'].collect { name ->
+        file("${root}/${name}", checkIfExists: true, glob: false)
+    }
+}
+
 workflow CONBASE_ANALYZE {
     donor = donorId()
     if (!params.conbase_json || !params.conbase_dir) {
         error 'Provide --conbase_json and the matching configured --conbase_dir'
     }
     stats = file(params.conbase_json, checkIfExists: true, glob: false)
-    source = ['bin', 'data'].collect { name ->
-        file("${params.conbase_dir}/${name}", checkIfExists: true, glob: false)
-    }
+    source = configuredConbase()
     ANALYZE_CALLS(tuple(donor, stats), tuple(donor, source))
 }
 
@@ -77,10 +100,8 @@ workflow GERMLINE {
     }
 
     cram = file(params.cram, checkIfExists: true, glob: false)
-    fasta = file(params.fasta, checkIfExists: true, glob: false)
     sample = tuple(donor, cram, file("${cram}.crai", checkIfExists: true))
-    reference = tuple(fasta, file("${fasta}.fai", checkIfExists: true),
-                      file("${fasta.parent}/${fasta.baseName}.dict", checkIfExists: true))
+    reference = referenceFiles()
 
     fullRun = chromosomes.size() == primary.size()
     dbsnp = fullRun ? dbsnpReference() : null
@@ -135,6 +156,167 @@ workflow GATHER_GERMLINE {
 
     emit:
     normal = GERMLINE_CONCAT_VCF.out.normal
+}
+
+def requiredFile(key) {
+    if (!params[key]) error "Provide --${key}"
+    return file(params[key], checkIfExists: true, glob: false)
+}
+
+def callerCounts(label) {
+    return tuple(requiredFile(label + '_sites'), requiredFile(label + '_counts'))
+}
+
+workflow CONSENSUS {
+    CONSENSUS_OR(donorId(), requiredFile('conbase_calls'), requiredFile('hc_calls'), requiredFile('scan2_calls'))
+}
+
+workflow DEPTH_INPUTS {
+    take:
+    donor
+
+    main:
+    cb = callerCounts('conbase')
+    hc = callerCounts('hc4k')
+    sc = callerCounts('scan2')
+    BUILD_DEPTHS(donor, cb, hc, sc, tuple(requiredFile('bulk_nr'), requiredFile('bulk_nv')))
+    if (params.bulk_presence) {
+        HISTORICAL_MERGE(donor, cb, hc, sc, requiredFile('bulk_presence'))
+    }
+
+    emit:
+    matrices = BUILD_DEPTHS.out.matrices
+}
+
+workflow MATRICES {
+    DEPTH_INPUTS(donorId())
+}
+
+workflow SEQUOIA {
+    donor = donorId()
+    if (params.nr || params.nv) {
+        matrices = tuple(requiredFile('nr'), requiredFile('nv'))
+    } else {
+        DEPTH_INPUTS(donor)
+        matrices = DEPTH_INPUTS.out.matrices
+    }
+    SEQUOIA_TREE(donor, matrices, requiredFile('phylogeny_script'), requiredFile('mpboot'), requiredFile('r_libs').toString())
+}
+
+def referenceFiles() {
+    def fasta = requiredFile('fasta')
+    tuple(fasta, file("${fasta}.fai", checkIfExists: true, glob: false),
+          file("${fasta.parent}/${fasta.baseName}.dict", checkIfExists: true, glob: false))
+}
+
+workflow HAPLOTYPECALLER {
+    donor = donorId()
+    ref = referenceFiles()
+    READ_SAMPLESHEET(requiredFile('samplesheet'), donor)
+    SC_HAPLOTYPECALLER(READ_SAMPLESHEET.out.cells, ref)
+    if (params.normal_vcf) {
+        JOINT_HC(donor, SC_HAPLOTYPECALLER.out.gvcf, ref, requiredFile('normal_vcf'))
+    }
+}
+
+workflow HC_JOINT {
+    donor = donorId()
+    dir = requiredFile('gvcf_dir')
+    ids = requiredFile('cell_names').readLines().collect { it.trim() }
+    if (ids.size() != ids.toSet().size() || !ids.every { it ==~ /[A-Za-z0-9][A-Za-z0-9_.-]*/ && it != 'BULK' }) {
+        error 'Provide a list of unique single-cell IDs'
+    }
+    calls = Channel.fromList(ids).map { id ->
+        def g = file("${dir}/${id}.hc.g.vcf.gz", checkIfExists: true, glob: false)
+        tuple([donor_id: donor, cell_id: id], g, file("${g}.tbi", checkIfExists: true, glob: false))
+    }
+    JOINT_HC(donor, calls, referenceFiles(), requiredFile('normal_vcf'))
+}
+
+workflow HC_P21 {
+    HC_NORMALIZE(donorId(), requiredFile('subtracted_vcf'))
+}
+
+workflow SCAN2 {
+    donor = donorId()
+    if (params.rescued_muts) {
+        rescued = requiredFile('rescued_muts')
+    } else {
+        root = requiredFile('scan2_objects')
+        ids = requiredFile('cell_names').readLines().collect { it.trim() }.sort()
+        if (!ids || ids.toSet().size() != ids.size() || !ids.every { it ==~ /[A-Za-z0-9][A-Za-z0-9_.-]*/ }) {
+            error 'Expected unique SCAN2 sample identifiers'
+        }
+        objects = ids.collect { file("${root}/${it}/scan2_object.rda", checkIfExists: true, glob: false) }
+        SCAN2_RESCUE(donor, objects, ids)
+        rescued = SCAN2_RESCUE.out.rescued
+    }
+    SCAN2_SITES(rescued)
+    if (params.scan2_counts) {
+        SCAN2_NORMALIZE(donor, SCAN2_SITES.out.sites, requiredFile('scan2_counts'))
+    } else if (params.samplesheet) {
+        READ_SAMPLESHEET(requiredFile('samplesheet'), donor)
+        requests = SCAN2_SITES.out.sites.map { sites -> tuple('scan2', sites) }
+        COUNT_SITES(requests, READ_SAMPLESHEET.out.cells, recountReference())
+        SCAN2_NORMALIZE(donor, SCAN2_SITES.out.sites, COUNT_SITES.out.counts.map { label, dir -> dir })
+    }
+}
+
+// Replay the three callers from independent saved checkpoints.
+workflow REPLAY_CALLERS {
+    donor = donorId()
+    source = configuredConbase()
+    ANALYZE_CALLS(tuple(donor, requiredFile('conbase_json')), tuple(donor, source))
+    HC_NORMALIZE(donor, requiredFile('subtracted_vcf'))
+    SCAN2_SITES(requiredFile('rescued_muts'))
+    SCAN2_NORMALIZE(donor, SCAN2_SITES.out.sites, requiredFile('scan2_counts'))
+    CONSENSUS_OR(donor, ANALYZE_CALLS.out.normalized.map { id, tsv -> tsv }, HC_NORMALIZE.out.calls, SCAN2_NORMALIZE.out.calls)
+}
+
+def recountReference() {
+    def fasta = requiredFile('fasta')
+    tuple(fasta, file("${fasta}.fai", checkIfExists: true, glob: false))
+}
+
+workflow RECOUNT {
+    donor = donorId()
+    READ_SAMPLESHEET(requiredFile('samplesheet'), donor)
+    lists = ['hc4k', 'conbase', 'scan2'].findAll { params[it + '_sites'] }
+    if (!lists) error 'Supply at least one caller-specific --hc4k_sites, --conbase_sites or --scan2_sites'
+    requests = Channel.fromList(lists).map { label -> tuple(label, requiredFile(label + '_sites')) }
+    COUNT_SITES(requests, READ_SAMPLESHEET.out.cells, recountReference())
+}
+
+workflow SCAN2_MASTER {
+    donor = donorId()
+    if (!(params.scan2_joblimit?.toString() ==~ /[1-9][0-9]*/)) {
+        error 'Specify --scan2_joblimit for the nested SCAN2 scheduler'
+    }
+    mounts = System.getenv('LSF_DOCKER_VOLUMES')?.trim()
+    if (!mounts || !(mounts ==~ /[A-Za-z0-9_ .:\/-]+/) || System.getenv('LSF_DOCKER_NETWORK') != 'host' || System.getenv('LSF_DOCKER_IPC') != 'host') {
+        error 'SCAN2 master requires WashU shared mounts and host network and IPC settings'
+    }
+    resources = requiredFile('scan2_resources')
+    ref = referenceFiles()
+    READ_SAMPLESHEET(requiredFile('samplesheet'), donor)
+    cells = READ_SAMPLESHEET.out.cells.toList().map { rows ->
+        if (rows.any { it[1].name != it[0].cell_id + '.bam' }) {
+            error 'For the raw SCAN2 worker, use BAM basenames matching cell_id'
+        }
+        tuple(rows.collect { it[0].cell_id }, rows.collect { it[1] }, rows.collect { it[2] })
+    }
+    PREPARE_NORMAL_BAM(donor, params.normal_bam, params.cram, params.fasta)
+    START_SCAN2(donor, cells, PREPARE_NORMAL_BAM.out.bam, ref, resources, params.scan2_joblimit, mounts)
+}
+
+workflow HC4K {
+    SELECT_HC4K(donorId(), requiredFile('hc_annotated'))
+}
+
+// The OR consensus and the count-based phylogeny are parallel products.
+workflow CHECKPOINTS {
+    REPLAY_CALLERS()
+    SEQUOIA()
 }
 
 workflow {

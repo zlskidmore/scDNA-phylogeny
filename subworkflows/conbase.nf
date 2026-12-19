@@ -18,12 +18,7 @@ workflow PREPARE_CALLER {
     }
     READ_SAMPLESHEET(params.samplesheet, donor)
     cohort = READ_SAMPLESHEET.out.cells.toList().map { rows ->
-        if (rows.size() < 2 || rows.collect { it[0].cell_id }.toSet().size() != rows.size()) {
-            error 'Conbase requires at least two cells with unique cell IDs'
-        }
-        if (rows.collect { it[1] }.toSet().size() != rows.size()) {
-            error 'Each cell must have a distinct BAM path'
-        }
+        if (rows.size() < 2) error 'Conbase requires at least two cells'
         tuple(donor, rows.collect { it[0] }, rows.collect { it[1] }, rows.collect { it[2] })
     }
     PREPARE_NORMAL_BAM(donor, params.normal_bam, params.cram, params.fasta)

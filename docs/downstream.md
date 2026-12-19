@@ -1,0 +1,45 @@
+# Downstream workflows on WashU
+
+Start each independent run in a fresh directory on shared storage. Keep donor parameters and manifests private. Mount both the logical and physical paths to the project, inputs, reference resources, work directory and outputs. Include `/opt/thpc:/opt/thpc` for Sequoia. Use the WashU setup in the README. Supply one donor per run.
+
+Use a private JSON parameter file for repeated runs. Its keys are the parameter names below without leading dashes. Give file inputs absolute paths. For example, after setting `project` to the checkout on WashU, run
+
+```bash
+nextflow run "$project/main.nf" -profile washu -entry CHECKPOINTS \
+    -params-file /path/to/private.json -with-trace -ansi-log false
+```
+
+Keep the run directory and Nextflow cache for restart. Use the same entry point and inputs with `-resume` after checking the previous driver and LSF jobs are no longer active.
+
+## Historical checkpoint replay
+
+- `REPLAY_CALLERS` requires `donor_id`, `conbase_json`, configured `conbase_dir`, `subtracted_vcf`, `rescued_muts` and `scan2_counts`. It regenerates normalized calls and OR consensus. For historical HC names with cohort prefixes, enable `historical_cell_names`. Leave this off for exact cell IDs.
+- `CONSENSUS` alone accepts `conbase_calls`, `hc_calls` and `scan2_calls` as normalized long TSVs plus `donor_id`. Check that the same cell namespace and genome build are used. Each distinct passing CHROM/POS/REF/ALT/CELL tuple contributes once.
+- `CHECKPOINTS` runs both `REPLAY_CALLERS` and `SEQUOIA`. Include the inputs for both workflows. Neither the OR table nor the wide presence table is an input to phylogeny.
+
+## Single-cell HaplotypeCaller
+
+`HAPLOTYPECALLER` takes `donor_id`, `samplesheet` and `fasta` with its adjacent FAI and dictionary. A reduced sheet supports a one-cell test. GATK 4.6.1.0 writes one GVCF and TBI per cell under `haplotypecaller/gvcf/`. The sample in each GVCF must equal the cell ID. The WashU profile uses local scratch, four cores, 32 GB and 48 hours per task.
+
+Supply the original unfiltered `normal_vcf` to continue through joint genotyping for at least two cells. To reuse indexed GVCFs, use `HC_JOINT` with `gvcf_dir`, `cell_names` (one unique ID per line), `donor_id`, `normal_vcf` and `fasta`. Each filename must be `<cell_id>.hc.g.vcf.gz`. This route checks the embedded sample ID before combining.
+
+Five single-cell quality filters precede PASS selection. Subtraction uses positional overlap, including a different alternate at the same position. `HC_P21` resumes from `subtracted_vcf` and `donor_id`. P21 excludes multiallelic sites and homozygous alternate calls and requires QD ≥ 6, GQ ≥ 30, DP ≥ 6 and ≥ 3 alternate reads in at least two qualifying cells. The final table retains chr1–22, X and Y.
+
+**HC4K is a separate selection.** `HC4K` accepts a normal-annotated MT9 table as `hc_annotated` and a `donor_id`. It applies N.cov > 14 and N.VAF < 0.1. Where alt_count is nonzero the absolute BRC mapping-quality difference must be < 5 and alt_ppairs > 0.9. This reproduced 4,469 sites from 5,148 annotated candidates. The original MT9 candidate generation was external. Supply that annotated input or a verified HC4K site list. Never substitute the entire P21 result.
+
+## SCAN2
+
+`SCAN2_MASTER` is an independent, opt-in WashU entry point. The worker launches its own nested Snakemake jobs. Check existing masters, child jobs, logs and locks first. Do not start a second master for an active analysis. Set LSF_DOCKER_NETWORK and LSF_DOCKER_IPC to host for this invocation only. Provide an explicit `scan2_joblimit` that fits the available group job slots, plus `donor_id`, `samplesheet`, `normal_bam` or `cram`, `fasta` and `scan2_resources`. The cell BAM basenames must match the sheet IDs. The resource directory needs common_all_20180418.vcf and its .idx, eagle_1000g_panel, genetic_map_hg38_withX.txt.gz and all_sequences.6Mbp.bed. Children need access to the shared task directory and all staged source paths.
+
+After successful completion, run `SCAN2` with `scan2_objects` pointing to the call_mutations directory, `cell_names` pointing to the validated object names and `donor_id`. Existing runs can start at `rescued_muts` instead. The rescue target FDR is 0.01. Primary SNVs with pass or rescue set are retained. Provide `scan2_counts` for saved counts or `samplesheet` plus `fasta` for a new recount. Without either, this stops at the site list. SCAN2 normalization uses coverage ≥ 6 and alternate depth ≥ 3. The master and rescue launch code has only been exercised with mock tools. Processing existing rescued calls with real counts was tested on WashU.
+
+## Recount, depth matrices and Sequoia
+
+1. `RECOUNT` takes `donor_id`, `samplesheet`, `fasta` with .fai and one or more of `conbase_sites`, `hc4k_sites`, `scan2_sites`. Each is a tab-separated CHROM, POS, REF, ALT table with a header and one-based positions. Use the historical Conbase-het, HC4K and rescued SCAN2 lists for replication. Each site list is converted into zero-based BED intervals for bam-readcount and one-based positions for the count tables. Two recount jobs may run concurrently. Outputs are under `counts/{conbase,hc4k,scan2}`.
+2. `MATRICES` requires `donor_id`, all three site tables, the corresponding directories `conbase_counts`, `hc4k_counts`, `scan2_counts`, and `bulk_nr` and `bulk_nv` with CHROM, POS, REF, ALT columns for bulk exclusion. Each count directory should contain exactly one .counts per cell with columns CHROM, POS, cov, A, C, T, G, N. Use the same cells in every directory. Historical filenames containing _sc_ followed by digits are reduced to sc_<number> for Sequoia. Missing coverage has NR=0 and NV=0. Reference support has positive NR and NV=0.
+3. Optional `bulk_presence` adds the separate historical wide matrix. This uses coverage ≥ 1 and alternate depth ≥ 1, with -1 for missing coverage. The SOP comparison had 24,542 rows and 54,997 distinct present calls. A later archived job used different SCAN2 sites and 6/3 cutoffs, producing a different file at the same reference path.
+4. `SEQUOIA` accepts the matrix inputs above or an existing pair `nr`, `nv`. Also supply `donor_id`, `phylogeny_script` (the lab build_phylogeny.R), `mpboot` (executable file) and `r_libs` (the lab R 4.4 library directory). Use the matching WashU THPC runtime with R 4.4.2 and R-bundle-CRAN/2024.11. The process uses min_cov 5 and germline_cutoff 1. Tree files, branch assignments and plots are under `sequoia/phylogeny/`.
+
+## Validation boundary
+
+The historical 14-cell replay reproduced the three caller tables, 94,211 OR calls, the 23,836-site NR/NV pair, 22,312 filtered sites and 18,452 branch assignments. Tree topology and branch lengths matched. Bootstrap labels varied. These checks started at saved caller and count checkpoints. New-donor MT9 generation, caller-specific site set selection and matched bulk exclusion data require separate provenance. A raw, end-to-end validation remains necessary before optimization.

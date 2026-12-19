@@ -1,0 +1,27 @@
+include { HC_COMBINE; HC_GENOTYPE; HC_SNPS; HC_FILTER; HC_PASS; HC_SUBTRACT; HC_COMPRESS; HC_NORMALIZE } from '../modules/haplotypecaller/joint'
+
+workflow JOINT_HC {
+    take:
+    donor
+    calls
+    reference
+    normal
+
+    main:
+    cohort = calls.toList().map { rows ->
+        if (rows.size() < 2) error 'Joint calling needs at least two distinct cells'
+        def ordered = rows.sort { it[0].cell_id }
+        tuple(donor, ordered.collect { it[1] }, ordered.collect { it[2] })
+    }
+    HC_COMBINE(cohort, reference)
+    HC_GENOTYPE(HC_COMBINE.out, reference)
+    HC_SNPS(HC_GENOTYPE.out)
+    HC_FILTER(HC_SNPS.out)
+    HC_PASS(HC_FILTER.out)
+    HC_SUBTRACT(HC_PASS.out, normal)
+    HC_COMPRESS(HC_SUBTRACT.out)
+    HC_NORMALIZE(donor, HC_COMPRESS.out.vcf)
+
+    emit:
+    calls_tsv = HC_NORMALIZE.out.calls
+}
