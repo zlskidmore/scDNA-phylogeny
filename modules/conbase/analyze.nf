@@ -4,7 +4,7 @@ process CONBASE_ANALYZE {
 
     input:
     tuple val(donor_id), path('stats.json')
-    tuple val(config_donor), path(source, stageAs: 'source/*')
+    tuple val(config_donor), path(configured)
 
     output:
     tuple val(donor_id), path('results/single_cell_mutations.tsv'), emit: mutations
@@ -17,7 +17,7 @@ process CONBASE_ANALYZE {
     }
     """
     mkdir -p results run/conbase
-    cp -RL source/bin source/data run/conbase/
+    cp -RL "${configured}/bin" "${configured}/data" run/conbase/
     cd run
     python3 - <<'PY'
     import json

@@ -119,12 +119,12 @@ Use at least two cells. The reusable `READ_SAMPLESHEET` workflow emits a metadat
 ```bash
 nextflow run main.nf -entry PREPARE_CONBASE -profile washu \
     --donor_id example --samplesheet "$root/samplesheet.csv" \
-    --normal_bam "$root/example_normal.bam" --conbase_dir "$root/conbase" --outdir check
+    --normal_bam "$root/example_normal.bam" --outdir check
 ```
 
 Alternatively, replace `--normal_bam` with `--cram` and `--fasta` to trigger normal conversion. Conbase preparation needs no germline table and does not launch the caller. Use `PREPARE_CONBASE` to stop before statistics collection.
 
-Supply the original installation containing `bin/Main.py`, `bin/Params.py`, `data/`, `README.md` and `LICENSE.md`. Preparation edits a private copy, retaining `Params.py.orig`. For N cells, both tree1 and all use MIN_HET 2, MIN_HOM 0, MAX_HET N and the historical inferred MAX_HOM of N − 2.
+The WashU profile runs preparation in the same pinned `gru4/conbase-libnss` image as the caller. Preparation copies `/conbase/bin` and `/conbase/data` from the image into the task. It applies [the WashU patch](assets/conbase/washu.patch) to upstream commit `01fd54e` for chromosome labels, single-worker handling and matplotlib compatibility. It then uses [the bundled defaults](assets/conbase/Params.py) to generate the donor configuration. For N cells, both tree1 and all use MIN_HET 2, MIN_HOM 0, MAX_HET N and the historical inferred MAX_HOM of N − 2.
 
 The configured source stays in the work directory. The task publishes `bam_path_file.run.tsv`, `cell_names.txt` and `Params.py` under `check/conbase/preparation/`. The manifest paths are relative to the caller’s working directory. The statistics task stages `bams/normal.bam`, then `bams/cell0001.bam`, `bams/cell0002.bam` and so on in sheet order, each with its matching index.
 
@@ -135,7 +135,7 @@ The configured source stays in the work directory. The task publishes `bam_path_
 ```bash
 nextflow run main.nf -entry CONBASE -profile washu -with-trace \
     --donor_id example --samplesheet "$root/samplesheet.csv" \
-    --normal_bam "$root/example_normal.bam" --conbase_dir "$root/conbase" \
+    --normal_bam "$root/example_normal.bam" \
     --fasta "$root/reference.fa" --germline_sites "$root/example.germline_sites.tsv" \
     --outdir check
 ```
@@ -146,15 +146,15 @@ The two caller tasks each request 10 cores and 64 GB on WashU. Each runs inside 
 
 ### Reuse saved statistics
 
-Use a private copy of the matching Conbase installation with the donor’s configured `bin/Params.py` and `data/`. If reconstructing this copy, use the published `conbase/preparation/Params.py` from the statistics run. The analysis task checks the JSON sample order against both configured groups before calling Conbase.
+Supply the statistics JSON for the requested donor. Preparation reads the ordered cell IDs from its first line and rebuilds both groups using the bundled settings. The header supplies the cell IDs, so this mode cannot independently verify donor identity or recover custom tree settings from a prior installation.
 
 ```bash
 nextflow run main.nf -entry CONBASE_ANALYZE -profile washu \
-    --donor_id example --conbase_dir "$root/configured_conbase" \
+    --donor_id example \
     --conbase_json check/conbase/calls/single_cell_mutations.json --outdir reanalysis
 ```
 
-This starts at analysis and runs normalization without BAMs or statistics collection. Historical JSON reanalysis reproduced the saved normalized calls. Validation from the original alignments is a separate check.
+This starts at analysis and runs normalization without BAMs or statistics collection. Validate the bundled configuration against saved calls before using it for production reanalysis.
 
 ## Run Conbase normalization
 

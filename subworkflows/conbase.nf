@@ -1,3 +1,4 @@
+include { CONBASE_FROM_JSON } from '../modules/conbase/from_json'
 include { READ_SAMPLESHEET } from './read_samplesheet'
 include { PREPARE_NORMAL_BAM } from './prepare_normal_bam'
 include { CONBASE_PREPARE } from '../modules/conbase/prepare'
@@ -10,19 +11,16 @@ workflow PREPARE_CALLER {
     donor
 
     main:
-    if (!params.samplesheet || !params.conbase_dir) {
-        error 'Provide --samplesheet and --conbase_dir'
-    }
-    source = ['bin', 'data', 'README.md', 'LICENSE.md'].collect { name ->
-        file("${params.conbase_dir}/${name}", checkIfExists: true, glob: false)
-    }
+    if (!params.samplesheet) error 'Provide --samplesheet'
     READ_SAMPLESHEET(params.samplesheet, donor)
     cohort = READ_SAMPLESHEET.out.cells.toList().map { rows ->
         if (rows.size() < 2) error 'Conbase requires at least two cells'
         tuple(donor, rows.collect { it[0] }, rows.collect { it[1] }, rows.collect { it[2] })
     }
     PREPARE_NORMAL_BAM(donor, params.normal_bam, params.cram, params.fasta)
-    CONBASE_PREPARE(cohort, PREPARE_NORMAL_BAM.out.bam, source)
+    CONBASE_PREPARE(cohort, PREPARE_NORMAL_BAM.out.bam,
+                     file("${projectDir}/assets/conbase", checkIfExists: true),
+                     file("${projectDir}/bin/prepare_conbase.py", checkIfExists: true))
 
     emit:
     prepared = CONBASE_PREPARE.out.prepared
@@ -49,7 +47,7 @@ workflow COLLECT_EVIDENCE {
     emit:
     stats = CONBASE_STATS.out.stats
     configured = PREPARE_CALLER.out.prepared.map { id, dir, manifest, names ->
-        tuple(id, [dir.resolve('bin'), dir.resolve('data')])
+        tuple(id, dir)
     }
 }
 
@@ -67,4 +65,18 @@ workflow ANALYZE_CALLS {
     normalized = CONBASE_NORMALIZE.out
     html = CONBASE_ANALYZE.out.html
     pdf = CONBASE_ANALYZE.out.pdf
+}
+
+workflow REPLAY_CONBASE {
+    take:
+    stats
+
+    main:
+    CONBASE_FROM_JSON(stats,
+                     file("${projectDir}/assets/conbase", checkIfExists: true),
+                     file("${projectDir}/bin/prepare_conbase.py", checkIfExists: true))
+    ANALYZE_CALLS(stats, CONBASE_FROM_JSON.out.configured)
+
+    emit:
+    normalized = ANALYZE_CALLS.out.normalized
 }

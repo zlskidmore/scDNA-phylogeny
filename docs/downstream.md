@@ -13,7 +13,7 @@ Keep the run directory and Nextflow cache for restart. Use the same entry point 
 
 ## Historical checkpoint replay
 
-- `REPLAY_CALLERS` requires `donor_id`, `conbase_json`, configured `conbase_dir`, `subtracted_vcf`, `rescued_muts` and `scan2_counts`. It regenerates normalized calls and OR consensus. For historical HC names with cohort prefixes, enable `historical_cell_names`. Leave this off for exact cell IDs.
+- `REPLAY_CALLERS` requires `donor_id`, `conbase_json`, `subtracted_vcf`, `rescued_muts` and `scan2_counts`. It regenerates normalized calls and OR consensus. For historical HC names with cohort prefixes, enable `historical_cell_names`. Leave this off for exact cell IDs.
 - `CONSENSUS` alone accepts `conbase_calls`, `hc_calls` and `scan2_calls` as normalized long TSVs plus `donor_id`. Check that the same cell namespace and genome build are used. Each distinct passing CHROM/POS/REF/ALT/CELL tuple contributes once.
 - `CHECKPOINTS` runs both `REPLAY_CALLERS` and `SEQUOIA`. Include the inputs for both workflows. Neither the OR table nor the wide presence table is an input to phylogeny.
 

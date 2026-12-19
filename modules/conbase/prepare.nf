@@ -5,7 +5,8 @@ process CONBASE_PREPARE {
     input:
     tuple val(donor_id), val(metadata), path(bams, stageAs: 'bams/cell????.bam'), path(bais, stageAs: 'bams/cell????.bam.bai')
     tuple val(normal_id), path('bams/normal.bam'), path('bams/normal.bam.bai')
-    path source, stageAs: 'source/*'
+    path 'assets'
+    path 'prepare_conbase.py'
 
     output:
     tuple val(donor_id), path('conbase'), path('bam_path_file.run.tsv'), path('cell_names.txt'), emit: prepared
@@ -14,6 +15,6 @@ process CONBASE_PREPARE {
     script:
     ids = metadata.collect { it.cell_id }.join(' ')
     """
-    python3 "${projectDir}/bin/prepare_conbase.py" ${ids}
+    python3 prepare_conbase.py ${ids}
     """
 }

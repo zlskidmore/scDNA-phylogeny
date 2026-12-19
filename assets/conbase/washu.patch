@@ -1,0 +1,37 @@
+diff --git a/bin/File_Output.py b/bin/File_Output.py
+index 8656717..292d385 100644
+--- a/bin/File_Output.py
++++ b/bin/File_Output.py
+@@ -80,1 +80,1 @@ class TABLE_PLOT(object):
+-        table_cells = table_props['child_artists']
++        table_cells = table_props['children']
+diff --git a/bin/Main.py b/bin/Main.py
+index 5afece5..d65b8fa 100644
+--- a/bin/Main.py
++++ b/bin/Main.py
+@@ -65,1 +65,1 @@ if __name__ == '__main__':
+-        my_sites.sort(key= lambda o: (int(o.chrom), int(o.pos)))
++        my_sites.sort(key= lambda o: (o.chrom, int(o.pos)))
+diff --git a/bin/Misc.py b/bin/Misc.py
+index b9964ba..aa2bdd8 100644
+--- a/bin/Misc.py
++++ b/bin/Misc.py
+@@ -55,3 +55,3 @@ def check_duplicate_region(sites):
+-            if int(s.chrom) not in sites_per_chrome.keys():
+-                sites_per_chrome[int(s.chrom)] = list()
+-            sites_per_chrome[int(s.chrom)].append(s)
++            if s.chrom not in sites_per_chrome.keys():
++                sites_per_chrome[s.chrom] = list()
++            sites_per_chrome[s.chrom].append(s)
+diff --git a/bin/Stats.py b/bin/Stats.py
+index 03129f3..e5aeaa0 100644
+--- a/bin/Stats.py
++++ b/bin/Stats.py
+@@ -529,2 +529,2 @@ def snps_to_chunks(snps_path, nodes, output_name):
+-    if nodes == 1:
+-        return [snps_path]
++    #if nodes == 1:
++    #    return [snps_path]
+@@ -547,1 +547,1 @@ def snps_to_chunks(snps_path, nodes, output_name):
+-        current_row_chrom = int(row['CHROM'])
++        current_row_chrom = row['CHROM']

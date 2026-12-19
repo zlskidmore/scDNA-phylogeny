@@ -17,7 +17,7 @@ include { SEQUOIA_TREE } from './modules/sequoia/tree'
 include { CONSENSUS_OR } from './modules/consensus/or'
 include { HISTORICAL_MERGE } from './modules/consensus/historical'
 
-include { PREPARE_CALLER; COLLECT_EVIDENCE; ANALYZE_CALLS } from './subworkflows/conbase'
+include { PREPARE_CALLER; COLLECT_EVIDENCE; ANALYZE_CALLS; REPLAY_CONBASE } from './subworkflows/conbase'
 include { CONBASE_NORMALIZE } from './modules/conbase/normalize'
 include { GERMLINE_HAPLOTYPECALLER } from './modules/germline/haplotypecaller'
 include { GERMLINE_CONCAT_VCF } from './modules/germline/concat_vcf'
@@ -61,21 +61,8 @@ workflow CONBASE_STATS {
     COLLECT_EVIDENCE(donorId())
 }
 
-def configuredConbase() {
-    def root = requiredFile('conbase_dir')
-    ['bin', 'data'].collect { name ->
-        file("${root}/${name}", checkIfExists: true, glob: false)
-    }
-}
-
 workflow CONBASE_ANALYZE {
-    donor = donorId()
-    if (!params.conbase_json || !params.conbase_dir) {
-        error 'Provide --conbase_json and the matching configured --conbase_dir'
-    }
-    stats = file(params.conbase_json, checkIfExists: true, glob: false)
-    source = configuredConbase()
-    ANALYZE_CALLS(tuple(donor, stats), tuple(donor, source))
+    REPLAY_CONBASE(tuple(donorId(), requiredFile('conbase_json')))
 }
 
 workflow CONBASE {
@@ -266,12 +253,11 @@ workflow SCAN2 {
 // Replay the three callers from independent saved checkpoints.
 workflow REPLAY_CALLERS {
     donor = donorId()
-    source = configuredConbase()
-    ANALYZE_CALLS(tuple(donor, requiredFile('conbase_json')), tuple(donor, source))
+    REPLAY_CONBASE(tuple(donor, requiredFile('conbase_json')))
     HC_NORMALIZE(donor, requiredFile('subtracted_vcf'))
     SCAN2_SITES(requiredFile('rescued_muts'))
     SCAN2_NORMALIZE(donor, SCAN2_SITES.out.sites, requiredFile('scan2_counts'))
-    CONSENSUS_OR(donor, ANALYZE_CALLS.out.normalized.map { id, tsv -> tsv }, HC_NORMALIZE.out.calls, SCAN2_NORMALIZE.out.calls)
+    CONSENSUS_OR(donor, REPLAY_CONBASE.out.normalized.map { id, tsv -> tsv }, HC_NORMALIZE.out.calls, SCAN2_NORMALIZE.out.calls)
 }
 
 def recountReference() {

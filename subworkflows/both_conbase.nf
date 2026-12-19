@@ -14,7 +14,7 @@ workflow BOTH_CONBASE {
 
     main:
     configured = prepared.map { id, dir, manifest, names ->
-        tuple(id, [dir.resolve('bin'), dir.resolve('data')])
+        tuple(id, dir)
     }
 
     // Consensus uses dbSNP-restricted markers.
