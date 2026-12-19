@@ -19,7 +19,7 @@ Keep the run directory and Nextflow cache for restart. Use the same entry point 
 
 ## Single-cell HaplotypeCaller
 
-`HAPLOTYPECALLER` takes `donor_id`, `samplesheet` and `fasta` with its adjacent FAI and dictionary. A reduced sheet supports a one-cell test. GATK 4.6.1.0 writes one GVCF and TBI per cell under `haplotypecaller/gvcf/`. The sample in each GVCF must equal the cell ID. The WashU profile uses local scratch, four cores, 32 GB and 48 hours per task.
+`HAPLOTYPECALLER` takes `donor_id`, `samplesheet` and `fasta` with its adjacent FAI and dictionary. A reduced sheet supports a one-cell test. GATK 4.6.1.0 writes one GVCF and TBI per cell under `haplotypecaller/gvcf/`. The GVCF sample must equal the alignment sample_id, which defaults to cell_id. The WashU profile uses local scratch, four cores, 32 GB and 48 hours per task.
 
 Supply the original unfiltered `normal_vcf` to continue through joint genotyping for at least two cells. To reuse indexed GVCFs, use `HC_JOINT` with `gvcf_dir`, `cell_names` (one unique ID per line), `donor_id`, `normal_vcf` and `fasta`. Each filename must be `<cell_id>.hc.g.vcf.gz`. This route checks the embedded sample ID before combining.
 
@@ -29,7 +29,7 @@ Five single-cell quality filters precede PASS selection. Subtraction uses positi
 
 ## SCAN2
 
-`SCAN2_MASTER` is an independent, opt-in WashU entry point. The worker launches its own nested Snakemake jobs. Check existing masters, child jobs, logs and locks first. Do not start a second master for an active analysis. Set LSF_DOCKER_NETWORK and LSF_DOCKER_IPC to host for this invocation only. Provide an explicit `scan2_joblimit` that fits the available group job slots, plus `donor_id`, `samplesheet`, `normal_bam` or `cram`, `fasta` and `scan2_resources`. The cell BAM basenames must match the sheet IDs. The resource directory needs common_all_20180418.vcf and its .idx, eagle_1000g_panel, genetic_map_hg38_withX.txt.gz and all_sequences.6Mbp.bed. Children need access to the shared task directory and all staged source paths.
+`SCAN2_MASTER` is an independent, opt-in WashU entry point. The worker launches its own nested Snakemake jobs. Check existing masters, child jobs, logs and locks first. Do not start a second master for an active analysis. Set LSF_DOCKER_NETWORK and LSF_DOCKER_IPC to host for this invocation only. Provide an explicit `scan2_joblimit` that fits the available group job slots, plus `donor_id`, `samplesheet`, `normal_bam` or `cram`, `fasta` and `scan2_resources`. Use unique BAM basenames and specify sample_id when the BAM SM differs from cell_id. The resource directory needs common_all_20180418.vcf and its .idx, eagle_1000g_panel, genetic_map_hg38_withX.txt.gz and all_sequences.6Mbp.bed. Children need access to the shared task directory and all staged source paths.
 
 After successful completion, run `SCAN2` with `scan2_objects` pointing to the call_mutations directory, `cell_names` pointing to the validated object names and `donor_id`. Existing runs can start at `rescued_muts` instead. The rescue target FDR is 0.01. Primary SNVs with pass or rescue set are retained. Provide `scan2_counts` for saved counts or `samplesheet` plus `fasta` for a new recount. Without either, this stops at the site list. SCAN2 normalization uses coverage ≥ 6 and alternate depth ≥ 3. The master and rescue launch code has only been exercised with mock tools. Processing existing rescued calls with real counts was tested on WashU.
 

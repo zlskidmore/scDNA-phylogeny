@@ -27,6 +27,7 @@ workflow PREPARE_CALLER {
     emit:
     prepared = CONBASE_PREPARE.out.prepared
     cells = cohort
+    individual = READ_SAMPLESHEET.out.cells
     normal = PREPARE_NORMAL_BAM.out.bam
 }
 

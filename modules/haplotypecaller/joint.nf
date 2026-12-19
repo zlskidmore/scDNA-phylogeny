@@ -1,16 +1,19 @@
 process HC_COMBINE {
     tag "$donor"
     input:
-    tuple val(donor), path(gvcfs), path(indexes)
+    tuple val(donor), path(gvcfs), path(indexes), val(samples)
     tuple path(fasta), path(fai), path(dict)
     output:
     tuple path('cohort.g.vcf.gz'), path('cohort.g.vcf.gz.tbi')
     script:
     inputs = gvcfs.collect { "-V '${it}'" }.join(' ')
     """
-    for g in *.hc.g.vcf.gz; do
+    samples=(${samples.join(' ')})
+    i=0
+    for g in ${gvcfs.join(' ')}; do
         test -s "\$g.tbi"
-        bash "${projectDir}/bin/check_gvcf.sh" "\$g" "\${g%.hc.g.vcf.gz}"
+        bash "${projectDir}/bin/check_gvcf.sh" "\$g" "\${samples[i]}"
+        i=\$((i+1))
     done
     java -Xmx28g -jar /gatk/gatk-package-4.6.1.0-local.jar CombineGVCFs -R "${fasta}" ${inputs} -O cohort.g.vcf.gz
     """

@@ -1,3 +1,4 @@
+include { BOTH_CONBASE } from './subworkflows/both_conbase'
 include { SELECT_HC4K } from './modules/haplotypecaller/hc4k'
 
 include { START_SCAN2 } from './modules/scan2/master'
@@ -287,23 +288,28 @@ workflow RECOUNT {
     COUNT_SITES(requests, READ_SAMPLESHEET.out.cells, recountReference())
 }
 
-workflow SCAN2_MASTER {
-    donor = donorId()
+def scanMounts() {
     if (!(params.scan2_joblimit?.toString() ==~ /[1-9][0-9]*/)) {
         error 'Specify --scan2_joblimit for the nested SCAN2 scheduler'
     }
-    mounts = System.getenv('LSF_DOCKER_VOLUMES')?.trim()
+    def mounts = System.getenv('LSF_DOCKER_VOLUMES')?.trim()
     if (!mounts || !(mounts ==~ /[A-Za-z0-9_ .:\/-]+/) || System.getenv('LSF_DOCKER_NETWORK') != 'host' || System.getenv('LSF_DOCKER_IPC') != 'host') {
         error 'SCAN2 master requires WashU shared mounts and host network and IPC settings'
     }
+    return mounts
+}
+
+workflow SCAN2_MASTER {
+    donor = donorId()
+    mounts = scanMounts()
     resources = requiredFile('scan2_resources')
     ref = referenceFiles()
     READ_SAMPLESHEET(requiredFile('samplesheet'), donor)
     cells = READ_SAMPLESHEET.out.cells.toList().map { rows ->
-        if (rows.any { it[1].name != it[0].cell_id + '.bam' }) {
-            error 'For the raw SCAN2 worker, use BAM basenames matching cell_id'
+        if (rows.any { !it[1].name.endsWith('.bam') || it[1].name.contains(' ') }) {
+            error 'Use .bam filenames without spaces for the raw SCAN2 worker'
         }
-        tuple(rows.collect { it[0].cell_id }, rows.collect { it[1] }, rows.collect { it[2] })
+        tuple(rows.collect { it[0].sample_id }, rows.collect { it[1] }, rows.collect { it[2] })
     }
     PREPARE_NORMAL_BAM(donor, params.normal_bam, params.cram, params.fasta)
     START_SCAN2(donor, cells, PREPARE_NORMAL_BAM.out.bam, ref, resources, params.scan2_joblimit, mounts)
@@ -317,6 +323,79 @@ workflow HC4K {
 workflow CHECKPOINTS {
     REPLAY_CALLERS()
     SEQUOIA()
+}
+
+// One donor per run. The SCAN2 scheduler is only started for an explicit raw request.
+workflow FULL {
+    donor = donorId()
+    if (params.chromosomes) error 'FULL always calls the complete primary chromosome set'
+    ref = referenceFiles()
+    db = dbsnpReference()
+    scriptR = requiredFile('phylogeny_script')
+    mpboot = requiredFile('mpboot')
+    libs = requiredFile('r_libs').toString()
+    bulk = requiredFile('bulk_sites')
+    if (params.hc_annotated) {
+        SELECT_HC4K(donor, requiredFile('hc_annotated'))
+        hcSites = SELECT_HC4K.out.sites
+    } else {
+        hcSites = Channel.value(requiredFile('hc4k_sites'))
+    }
+    if (params.scan2_objects) {
+        objectRoot = requiredFile('scan2_objects')
+    } else {
+        resourceDir = requiredFile('scan2_resources')
+        mounts = scanMounts()
+    }
+
+    PREPARE_CALLER(donor)
+    cells = PREPARE_CALLER.out.individual
+    cohort = PREPARE_CALLER.out.cells
+    normal = PREPARE_CALLER.out.normal
+    aligned = normal.map { sample, bam, bai -> tuple(donor, bam, bai) }
+    if (!params.normal_bam) aligned = aligned.first()
+    GERMLINE_HAPLOTYPECALLER(aligned, ref, Channel.fromList(primaryChromosomes()))
+    GATHER_GERMLINE(GERMLINE_HAPLOTYPECALLER.out)
+    GERMLINE_FILTERING(GATHER_GERMLINE.out.normal, db)
+    normalVcf = GATHER_GERMLINE.out.normal.map { id, vcf, index -> vcf }
+
+    SC_HAPLOTYPECALLER(cells, ref)
+    JOINT_HC(donor, SC_HAPLOTYPECALLER.out.gvcf, ref, normalVcf)
+    BOTH_CONBASE(PREPARE_CALLER.out.prepared, cohort, normal, GERMLINE_FILTERING.out.sites,
+                 GERMLINE_FILTERING.out.hets, tuple(ref[0], ref[1]))
+
+    scanCells = cohort.map { id, metadata, bams, indexes ->
+        if (bams.collect { it.name }.toSet().size() != bams.size()) error 'SCAN2 needs unique BAM filenames'
+        tuple(metadata.collect { it.sample_id }.sort(), bams, indexes)
+    }
+    labels = scanCells.map { ids, bams, indexes -> ids }
+    if (params.scan2_objects) {
+        objects = labels.map { ids ->
+            ids.collect { file("${objectRoot}/${it}/scan2_object.rda", checkIfExists: true, glob: false) }
+        }
+    } else {
+        START_SCAN2(donor, scanCells, normal, ref, resourceDir, params.scan2_joblimit, mounts)
+        objects = START_SCAN2.out.objects.map { paths -> paths.sort { it.parent.name } }
+    }
+    SCAN2_RESCUE(donor, objects, labels)
+    SCAN2_SITES(SCAN2_RESCUE.out.rescued)
+
+    // Only approved site sets enter the phylogeny. OR calls are independent.
+    requests = hcSites.map { tuple('hc4k', it) }
+        .mix(BOTH_CONBASE.out.het_sites.map { tuple('conbase', it) },
+             SCAN2_SITES.out.sites.map { tuple('scan2', it) })
+    COUNT_SITES(requests, cells, tuple(ref[0],ref[1]))
+    paired = requests.join(COUNT_SITES.out.counts, failOnMismatch: true, failOnDuplicate: true)
+    cb = paired.filter { it[0] == 'conbase' }.map { label, sites, counts -> tuple(sites, counts) }
+    hc = paired.filter { it[0] == 'hc4k' }.map { label, sites, counts -> tuple(sites, counts) }
+    sc = paired.filter { it[0] == 'scan2' }.map { label, sites, counts -> tuple(sites, counts) }
+    SCAN2_NORMALIZE(donor, SCAN2_SITES.out.sites, sc.map { sites, counts -> counts })
+    CONSENSUS_OR(donor, BOTH_CONBASE.out.calls, JOINT_HC.out.calls_tsv, SCAN2_NORMALIZE.out.calls)
+    if (params.bulk_presence) {
+        HISTORICAL_MERGE(donor, cb, hc, sc, requiredFile('bulk_presence'))
+    }
+    BUILD_DEPTHS(donor, cb, hc, sc, tuple(bulk, bulk))
+    SEQUOIA_TREE(donor, BUILD_DEPTHS.out.matrices, scriptR, mpboot, libs)
 }
 
 workflow {

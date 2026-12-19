@@ -1,0 +1,47 @@
+# One-donor analysis on WashU
+
+The `FULL` entry point starts from indexed single-cell BAMs and an indexed normal BAM or CRAM. Supply the study-specific candidate and exclusion tables alongside the reference resources. The historical run uses the external annotated MT9 table because the source procedure that constructed MT9 was not in the archive. Four historical HC4K sites were absent from the rerun primary P21 table. Substituting the P21 calls would change the tree input.
+
+## Required inputs
+
+Create a private Nextflow parameter JSON outside version control. Use absolute paths visible on the shared filesystem.
+
+| Key | Contents |
+| --- | --- |
+| donor_id | One donor identifier |
+| samplesheet | CSV with donor_id,cell_id,cell_type,bam and optionally sample_id. The latter must match the read-group SM field and defaults to cell_id. Supply at least two distinct cells, unique BAM basenames, and adjacent .bam.bai files. |
+| normal_bam or cram | Normal alignment with adjacent .bam.bai or .cram.crai. The workflow converts a CRAM once and shares the resulting indexed BAM. |
+| normal_sample | Optional VCF/BAM normal sample name, defaulting to donor_id followed by _normal |
+| fasta | Reference FASTA, adjacent .fai and sibling .dict |
+| dbsnp | Common dbSNP VCF.gz and adjacent .tbi |
+| conbase_dir | Trusted original Conbase installation with bin, data, README.md and LICENSE.md |
+| scan2_resources | Directory containing the uncompressed SCAN2 dbSNP VCF and index, Eagle resources and 6 Mb BED described in [downstream.md](downstream.md) |
+| scan2_joblimit | Explicit positive child job limit for the nested Snakemake scheduler |
+| hc_annotated or hc4k_sites | Normal-annotated MT9 TSV for HC4K selection or a verified four-column site table |
+| bulk_sites | Matched common bulk SNVs with CHROM, POS, REF, ALT columns. The historical set equals both original bulk depth site sets. |
+| phylogeny_script, mpboot, r_libs | Lab build_phylogeny.R, MPBoot executable file and matching R library directory |
+
+For historical cohort prefixes, enable `historical_cell_names` and use the short donor_sc_number as cell_id with the full alignment ID in sample_id. Other runs should use the same IDs across all callers. Supply `bulk_presence` to request the separate historical wide matrix. To restart from saved SCAN2 cell objects instead of submitting a new master, set `scan2_objects` to the call_mutations directory containing one subdirectory per sample_id. That path requires no job limit or SCAN2 reference bundle.
+
+## Launch
+
+Use a fresh shared launch directory. Follow the WashU setup in the README, include the physical and logical mounts for all inputs and work paths, and mount /opt/thpc for R. The raw master needs host networking and IPC. Check active master and child jobs first. The cluster enforces a user slot limit across concurrent projects.
+
+```bash
+export LSF_DOCKER_VOLUMES="/opt/thpc:/opt/thpc $LSF_DOCKER_VOLUMES"
+export LSF_DOCKER_NETWORK=host LSF_DOCKER_IPC=host
+nextflow run "$project/main.nf" -entry FULL -profile washu \
+    -params-file "$run_config" -ansi-log false -with-trace -with-report
+```
+
+Keep the driver alive until the workflow ends. When recovering, check that no previous master or child jobs are using the same paths before using `-resume`. Use fresh trace and report filenames on each restart.
+
+## Dependencies and validation
+
+1. Germline GATK runs on 24 chromosomes. Independent single-cell HaplotypeCaller tasks feed joint calling and subtraction against the unfiltered normal VCF.
+2. Conbase preparation is shared. The consensus branch uses dbSNP-restricted normal markers. A second, separately published Conbase run uses all heterozygous normal SNPs for the phylogeny. Its mutation table supplies the four site columns. These outputs live in conbase/calls and conbase/het.
+3. SCAN2 runs its own scheduler. The master validates the expected set of nonempty object files before rescue. Rescue yields the third site list.
+4. The workflow recounts each cell against each of the Conbase-het, HC4K and SCAN2 site lists. It normalizes SCAN2 at 6/3 and builds the three-way OR from the three normalized tables. The optional wide presence matrix uses 1/1.
+5. The depth branch independently constructs paired NR/NV matrices, removes common bulk sites, checks row and column identity, and invokes Sequoia and MPBoot. Inspect the assigned mutation table, Newick tree and PDFs under sequoia/phylogeny.
+
+A complete execution is still subject to biological comparison. Check sample identities, caller site and genotype records, matrix axes, excluded sites, tree topology and branch assignments. Record bootstrap label differences separately. A successful preview or synthetic test alone does not establish agreement.

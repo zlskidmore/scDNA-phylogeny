@@ -11,7 +11,8 @@ workflow JOINT_HC {
     cohort = calls.toList().map { rows ->
         if (rows.size() < 2) error 'Joint calling needs at least two distinct cells'
         def ordered = rows.sort { it[0].cell_id }
-        tuple(donor, ordered.collect { it[1] }, ordered.collect { it[2] })
+        tuple(donor, ordered.collect { it[1] }, ordered.collect { it[2] },
+              ordered.collect { it[0].sample_id ?: it[0].cell_id })
     }
     HC_COMBINE(cohort, reference)
     HC_GENOTYPE(HC_COMBINE.out, reference)

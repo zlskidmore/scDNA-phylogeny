@@ -9,8 +9,9 @@ process GERMLINE_SELECT_HETS {
     tuple val(donor_id), path("${hets_vcf}"), path("${hets_vcf}.tbi"), emit: hets
 
     script:
-    normal = "${donor_id}_normal"
-    hets_vcf = "${normal}.snps.het.vcf.gz"
+    normal = params.normal_sample ?: "${donor_id}_normal"
+    if (!(normal ==~ /[A-Za-z0-9][A-Za-z0-9_.-]*/)) error 'Invalid normal sample ID'
+    hets_vcf = "${donor_id}_normal.snps.het.vcf.gz"
     """
     java -Xmx28g -jar /gatk/gatk-package-4.5.0.0-local.jar SelectVariants \\
         -V "${vcf}" \\

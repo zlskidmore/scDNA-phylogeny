@@ -2,7 +2,9 @@
 
 This project is a stepwise Nextflow port of the Walter Lab single-cell DNA analysis. The goal is to reconstruct a donor’s cell lineage tree and assign somatic single-nucleotide variants to its branches.
 
-**Status** — The repository includes germline preparation, Conbase, single-cell HaplotypeCaller, SCAN2, recounting, consensus and Sequoia/MPBoot. See [downstream commands and validation boundaries](docs/downstream.md). Historical checkpoint replay is validated separately from fresh alignment-to-tree runs.
+**Start here** — [Run the integrated FULL workflow](docs/full.md) from indexed alignments and the study-specific input tables. Validation against the historical donor is in progress.
+
+The repository includes germline preparation, Conbase, single-cell HaplotypeCaller, SCAN2, recounting, consensus and Sequoia/MPBoot. See [downstream commands and validation boundaries](docs/downstream.md). Historical checkpoint replay is validated separately from fresh alignment-to-tree runs.
 
 ## Analysis overview
 

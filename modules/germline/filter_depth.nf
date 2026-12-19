@@ -10,9 +10,10 @@ process GERMLINE_FILTER_DEPTH {
     tuple val(donor_id), path("${depth}"), path("${depth}.tbi"), emit: depth
 
     script:
-    expected = "${donor_id}_normal"
-    passed = "${expected}.snps.pass.vcf.gz"
-    depth = "${expected}.snps.pass.dp6.vcf.gz"
+    expected = params.normal_sample ?: "${donor_id}_normal"
+    if (!(expected ==~ /[A-Za-z0-9][A-Za-z0-9_.-]*/)) error 'Invalid normal sample ID'
+    passed = "${donor_id}_normal.snps.pass.vcf.gz"
+    depth = "${donor_id}_normal.snps.pass.dp6.vcf.gz"
     """
     bcftools view -f PASS -Oz -o "${passed}" "${vcf}"
     bcftools index -t "${passed}"
