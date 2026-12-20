@@ -27,7 +27,10 @@ process START_SCAN2 {
         unset LSF_DOCKER_PORTS
         export LSF_DOCKER_NETWORK=host LSF_DOCKER_IPC=host LSF_DOCKER_VOLUMES="${execution.mounts}"
         """
-        schedulerArgs = '--cluster "' + task.ext.scan2_cluster + '"'
+        def memory = task.ext.scan2_pregenotype_mem_mb
+        if (!(memory?.toString() ==~ /[1-9][0-9]*/)) error 'Invalid SCAN2 pregenotype memory (MB)'
+        schedulerArgs = '--cluster "' + task.ext.scan2_cluster + '"' +
+            ' --snakemake-args " --set-resources pregenotype:mem_mb=' + memory + '"'
     } else {
         // SCAN2 forwards --joblimit as --jobs. Give local Snakemake the same core budget.
         schedulerArgs = '--snakemake-args " --cores ' + execution.limit + '"'
