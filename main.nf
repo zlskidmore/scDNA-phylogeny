@@ -1,3 +1,4 @@
+include { HC_MT9 as SELECT_MT9 } from './modules/haplotypecaller/mt9'
 include { HC_MASTER_TABLE as BUILD_HC_MASTER_TABLE } from './modules/haplotypecaller/master_table'
 include { COUNT_HC_BULK } from './subworkflows/hc_bulk_counts'
 include { HC_CANDIDATE_SITES } from './modules/haplotypecaller/candidate_sites'
@@ -241,6 +242,25 @@ workflow HC_MASTER_TABLE {
                           tuple(requiredFile('tumor_counts'), requiredFile('normal_counts')))
 }
 
+def mt9Limits() {
+    def limits = [:]
+    for (field in ['tumor_depth', 'normal_depth', 'tumor_vaf', 'normal_vaf']) {
+        def key = 'hc_mt9_max_' + field
+        def value = params[key]?.toString()
+        if (field.endsWith('depth')) {
+            if (!(value ==~ /[1-9][0-9]*/)) error "Provide a positive integer for --${key}"
+        } else if (!value?.isBigDecimal() || value.toBigDecimal() < 0 || value.toBigDecimal() > 1) {
+            error "Provide a fraction from 0 to 1 for --${key}"
+        }
+        limits[field] = value
+    }
+    return limits
+}
+
+workflow HC_MT9 {
+    SELECT_MT9(donorId(), requiredFile('hc_master_table'), requiredFile('hc_mt9_blacklist'), mt9Limits())
+}
+
 workflow HC_P21 {
     HC_NORMALIZE(donorId(), requiredFile('subtracted_vcf'))
 }
@@ -385,6 +405,10 @@ workflow CHECKPOINTS {
 
 // One donor per run. The SCAN2 scheduler is only started for an explicit raw request.
 workflow FULL {
+    runMt9 = [params.hc_mt9_blacklist, params.hc_mt9_max_tumor_depth, params.hc_mt9_max_normal_depth,
+              params.hc_mt9_max_tumor_vaf, params.hc_mt9_max_normal_vaf].any { it != null }
+    if (runMt9 && !params.tumor_bam && !params.tumor_cram)
+        error 'MT9 in FULL requires --tumor_bam or --tumor_cram'
     donor = donorId()
     if (params.chromosomes) error 'FULL always calls the complete primary chromosome set'
     ref = referenceFiles()
@@ -422,6 +446,9 @@ workflow FULL {
             tuple(dir.resolve('tumor.counts'), dir.resolve('normal.counts'))
         }
         BUILD_HC_MASTER_TABLE(donor, JOINT_HC.out.candidates, bulkCounts)
+        if (runMt9) {
+            SELECT_MT9(donor, BUILD_HC_MASTER_TABLE.out.table, requiredFile('hc_mt9_blacklist'), mt9Limits())
+        }
     }
     BOTH_CONBASE(PREPARE_CALLER.out.prepared, cohort, normal, GERMLINE_FILTERING.out.sites,
                  GERMLINE_FILTERING.out.hets, tuple(ref[0], ref[1]))

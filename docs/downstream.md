@@ -69,7 +69,23 @@ Use the five-column candidate table and two count tables from the same donor. Th
 
 Historical replay from the archived filtered HC VCF and both bulk bam-readcount files matched all 21,121 ordered rows across 19 fields within an absolute VAF tolerance of 1e-14. This checks the transformations downstream of those inputs. MT9 selection is separate.
 
-**HC4K is a separate selection.** `HC4K` accepts a normal-annotated MT9 table as `hc_annotated` and a `donor_id`. It applies N.cov > 14 and N.VAF < 0.1. Where alt_count is nonzero the absolute BRC mapping-quality difference must be < 5 and alt_ppairs > 0.9. This reproduced 4,469 sites from 5,148 annotated candidates. The original MT9 candidate generation was external. Supply that annotated input or a verified HC4K site list. Never substitute the entire P21 result.
+### HC MT9
+
+Run on the workflow's 19-column master TSV. Set the four inclusive maxima for this analysis. Depths are positive integers and VAFs are fractions from 0 to 1. There are no default thresholds.
+
+```bash
+nextflow run "$project/main.nf" -profile washu -entry HC_MT9 \
+    --donor_id "$donor" --hc_master_table "$master" \
+    --hc_mt9_blacklist "$blacklist" \
+    --hc_mt9_max_tumor_depth "$tumor_depth" --hc_mt9_max_normal_depth "$normal_depth" \
+    --hc_mt9_max_tumor_vaf "$tumor_vaf" --hc_mt9_max_normal_vaf "$normal_vaf"
+```
+
+Use the [hg38 v2 blacklist](https://github.com/Boyle-Lab/Blacklist/blob/master/lists/hg38-blacklist.v2.bed.gz) as plain or gzipped BED with matching chromosome names. The process excludes blacklisted positions, positions immediately following any master-table position on the same chromosome, zero coverage in either bulk sample and sites with A, C, G and T all observed in both samples. Output `haplotypecaller/master_table/<donor>.hc_mt9.clean.tsv` preserves row order and uses the historical dotted column names.
+
+The reconstructed rules reproduced 85,968 retained rows across six archived analyses using each retained table's observed maxima. The original threshold calculation remains unknown. Record the chosen values per analysis and avoid rounding historical maxima.
+
+**HC4K is a separate selection.** `HC4K` accepts a normal-annotated MT9 table as `hc_annotated` and a `donor_id`. It applies N.cov > 14 and N.VAF < 0.1. Where alt_count is nonzero the absolute BRC mapping-quality difference must be < 5 and alt_ppairs > 0.9. This reproduced 4,469 sites from 5,148 annotated candidates. Normal annotation after MT9 remains external. Supply that annotated input or a verified HC4K site list. Never substitute the entire P21 result.
 
 ## SCAN2
 
