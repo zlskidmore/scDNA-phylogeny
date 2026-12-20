@@ -1,6 +1,6 @@
 # One-donor analysis on WashU
 
-The `FULL` entry point starts from indexed single-cell BAMs and an indexed normal BAM or CRAM. Supply a filtered somatic VCF or bulk exclusion sites and either generate HC4K sites or supply a checkpoint. The historical run uses the external annotated MT9 table because the source procedure that constructed MT9 was not in the archive. Four historical HC4K sites were absent from the rerun primary P21 table. Substituting the P21 calls would change the tree input.
+The `FULL` entry point starts from indexed single-cell BAMs and an indexed normal BAM or CRAM. Supply a filtered somatic VCF or bulk exclusion sites and either generate HC4K sites or supply a checkpoint. For historical comparisons, you can supply archived annotations or regenerate MT9 with explicit thresholds. Four historical HC4K sites were absent from the rerun primary P21 table. Substituting the P21 calls would change the tree input.
 
 ## Required inputs
 
@@ -42,10 +42,20 @@ For saved single-cell calls, set `gvcf_dir` to the directory of indexed GVCFs na
 
 ## Launch
 
-Use a fresh shared launch directory. Follow the WashU setup in the README and include the physical and logical mounts for all inputs and work paths. Sequoia uses the [pinned Docker image](downstream.md#run-sequoia-from-depth-matrices). The raw master needs host networking and IPC. Check active master and child jobs first. The cluster enforces a user slot limit across concurrent projects.
+Use a fresh shared launch directory. Set `root` to a shared directory containing the checkout, inputs, references, work and outputs. Mount both its logical and resolved paths. Add any other required mounts to `LSF_DOCKER_VOLUMES`. Sequoia uses the [pinned Docker image](downstream.md#run-sequoia-from-depth-matrices). The raw master needs host networking and IPC. Check active master and child jobs first. The cluster enforces a user slot limit across concurrent projects.
 
 ```bash
+root=/path/to/shared/root
+project="$root/scDNA-phylogeny"
+run_config="$PWD/full.json"
+resolved=$(realpath "$root")
+export NXF_HOME="$HOME/.nextflow"
+export LSF_DOCKER_VOLUMES="/opt/thpc:/opt/thpc $root:$root"
+if [[ "$resolved" != "$root" ]]; then
+    export LSF_DOCKER_VOLUMES="$LSF_DOCKER_VOLUMES $resolved:$resolved"
+fi
 export LSF_DOCKER_NETWORK=host LSF_DOCKER_IPC=host
+
 nextflow run "$project/main.nf" -entry FULL -profile washu \
     -params-file "$run_config" -ansi-log false -with-trace -with-report
 ```

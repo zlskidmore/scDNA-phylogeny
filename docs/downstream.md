@@ -1,6 +1,6 @@
 # Downstream workflows
 
-On WashU, start each independent run in a fresh directory on shared storage. Keep donor parameters and manifests private. Mount both the logical and physical paths to the project, inputs, reference resources, work directory and outputs. Use the WashU setup in the README. Supply one donor per run.
+On WashU, start each independent run in a fresh directory on shared storage. Keep donor parameters and manifests private. Mount both the logical and physical paths to the project, inputs, reference resources, work directory and outputs. Use the [WashU environment setup](full.md#launch). Supply one donor per run.
 
 Use a private JSON parameter file for repeated runs. Its keys are the parameter names below without leading dashes. Give file inputs absolute paths. For example, after setting `project` to the checkout on WashU, run
 
