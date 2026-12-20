@@ -85,7 +85,18 @@ Use the [hg38 v2 blacklist](https://github.com/Boyle-Lab/Blacklist/blob/master/l
 
 The reconstructed rules reproduced 85,968 retained rows across six archived analyses using each retained table's observed maxima. The original threshold calculation remains unknown. Record the chosen values per analysis and avoid rounding historical maxima.
 
-**HC4K is a separate selection.** `HC4K` accepts a normal-annotated MT9 table as `hc_annotated` and a `donor_id`. It applies N.cov > 14 and N.VAF < 0.1. Where alt_count is nonzero the absolute BRC mapping-quality difference must be < 5 and alt_ppairs > 0.9. This reproduced 4,469 sites from 5,148 annotated candidates. Normal annotation after MT9 remains external. Supply that annotated input or a verified HC4K site list. Never substitute the entire P21 result.
+### HC normal annotation
+
+```bash
+nextflow run "$project/main.nf" -profile washu -entry HC_NORMAL_ANNOTATION \
+    --donor_id "$donor" --hc_mt9 "$mt9" --normal_bam "$normal" --fasta "$fasta"
+```
+
+Use the clean 19-column MT9 TSV and an indexed normal BAM, or replace `--normal_bam` with `--cram` for an indexed CRAM. The workflow recounts one-based MT9 sites with bam-readcount -w1 and reads allele mapping qualities from the raw BRC. A pysam pileup supplies coverage, counts, mean mapping qualities and proper-pair fractions. Missing allele statistics stay blank. The output is `haplotypecaller/master_table/<donor>.hc_mt9.clean_with_normal_stats.tsv`.
+
+The two BRC mapping-quality fields matched all 5,148 archived rows. A synthetic BAM exercised the full annotation entry. Historical pileup fields still need a replay from the original BAM.
+
+**HC4K is a separate selection.** `HC4K` accepts a normal-annotated MT9 table as `hc_annotated` and a `donor_id`. It applies N.cov > 14 and N.VAF < 0.1. Where alt_count is nonzero the absolute BRC mapping-quality difference must be < 5 and alt_ppairs > 0.9. This reproduced 4,469 sites from 5,148 annotated candidates. FULL can generate this input or accept a checkpoint. Never substitute the entire P21 result.
 
 ## SCAN2
 

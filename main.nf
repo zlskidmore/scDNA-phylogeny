@@ -1,3 +1,4 @@
+include { ANNOTATE_HC_NORMAL } from './subworkflows/hc_normal_annotation'
 include { HC_MT9 as SELECT_MT9 } from './modules/haplotypecaller/mt9'
 include { HC_MASTER_TABLE as BUILD_HC_MASTER_TABLE } from './modules/haplotypecaller/master_table'
 include { COUNT_HC_BULK } from './subworkflows/hc_bulk_counts'
@@ -393,6 +394,13 @@ workflow SCAN2_MASTER {
               referenceFiles(), requiredFile('scan2_resources'), execution)
 }
 
+workflow HC_NORMAL_ANNOTATION {
+    donor = donorId()
+    if (params.normal_bam && params.cram) error 'Choose either --normal_bam or --cram'
+    PREPARE_NORMAL_BAM(donor, params.normal_bam, params.cram, params.fasta)
+    ANNOTATE_HC_NORMAL(donor, Channel.value(requiredFile('hc_mt9')), PREPARE_NORMAL_BAM.out.bam, recountReference())
+}
+
 workflow HC4K {
     SELECT_HC4K(donorId(), requiredFile('hc_annotated'))
 }
@@ -414,11 +422,11 @@ workflow FULL {
     ref = referenceFiles()
     db = dbsnpReference()
     bulk = requiredFile('bulk_sites')
-    if (params.hc_annotated) {
-        SELECT_HC4K(donor, requiredFile('hc_annotated'))
-        hcSites = SELECT_HC4K.out.sites
-    } else {
-        hcSites = Channel.value(requiredFile('hc4k_sites'))
+    if (!runMt9 && !params.hc_annotated && !params.hc4k_sites)
+        error 'Provide --hc_annotated, --hc4k_sites or configure MT9 generation'
+    if (runMt9) {
+        mask = requiredFile('hc_mt9_blacklist')
+        limits = mt9Limits()
     }
     if (params.scan2_objects) {
         objectRoot = requiredFile('scan2_objects')
@@ -447,8 +455,21 @@ workflow FULL {
         }
         BUILD_HC_MASTER_TABLE(donor, JOINT_HC.out.candidates, bulkCounts)
         if (runMt9) {
-            SELECT_MT9(donor, BUILD_HC_MASTER_TABLE.out.table, requiredFile('hc_mt9_blacklist'), mt9Limits())
+            SELECT_MT9(donor, BUILD_HC_MASTER_TABLE.out.table, mask, limits)
         }
+    }
+    // Preserve the existing checkpoint priority when replaying a historical run.
+    if (params.hc4k_sites && !params.hc_annotated) {
+        hcSites = Channel.value(requiredFile('hc4k_sites'))
+    } else {
+        if (params.hc_annotated) {
+            annotated = requiredFile('hc_annotated')
+        } else {
+            ANNOTATE_HC_NORMAL(donor, SELECT_MT9.out.table, normal, tuple(ref[0], ref[1]))
+            annotated = ANNOTATE_HC_NORMAL.out.annotated
+        }
+        SELECT_HC4K(donor, annotated)
+        hcSites = SELECT_HC4K.out.sites
     }
     BOTH_CONBASE(PREPARE_CALLER.out.prepared, cohort, normal, GERMLINE_FILTERING.out.sites,
                  GERMLINE_FILTERING.out.hets, tuple(ref[0], ref[1]))

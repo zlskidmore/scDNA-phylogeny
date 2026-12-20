@@ -7,7 +7,10 @@ one_based = '--one-based' in sys.argv[2:]
 target = 'targets.list' if one_based else 'targets.bed'
 with open(sys.argv[1]) as source, open(target, 'w') as bed, open('positions.tsv', 'w') as sites:
     reader = csv.DictReader(source, delimiter='\t')
-    if reader.fieldnames != ['CHROM', 'POS', 'REF', 'ALT']:
+    fields = reader.fieldnames or []
+    if '--mt9' in sys.argv[2:]:
+        fields = fields[:4]
+    if fields != ['CHROM', 'POS', 'REF', 'ALT']:
         sys.exit('Expected CHROM, POS, REF and ALT columns in order')
     for row in reader:
         chrom, pos = row['CHROM'], int(row['POS'])

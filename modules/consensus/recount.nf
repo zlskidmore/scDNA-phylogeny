@@ -5,9 +5,10 @@ process COUNT_INTERVALS {
     output:
     tuple val(label), path('targets.*'), path('positions.tsv')
     script:
-    def bulk = label == 'hc_bulk'
+    def bulk = label in ['hc_bulk', 'hc_mt9']
+    def mt9 = label == 'hc_mt9' ? '--mt9' : ''
     """
-    python3 "${projectDir}/bin/count_intervals.py" "${sites}" ${bulk ? '--one-based' : ''}
+    python3 "${projectDir}/bin/count_intervals.py" "${sites}" ${bulk ? '--one-based' : ''} ${mt9}
     test -s ${bulk ? 'targets.list' : 'targets.bed'}
     """
 }

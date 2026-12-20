@@ -1,6 +1,6 @@
 # One-donor analysis on WashU
 
-The `FULL` entry point starts from indexed single-cell BAMs and an indexed normal BAM or CRAM. Supply the study-specific candidate and exclusion tables alongside the reference resources. The historical run uses the external annotated MT9 table because the source procedure that constructed MT9 was not in the archive. Four historical HC4K sites were absent from the rerun primary P21 table. Substituting the P21 calls would change the tree input.
+The `FULL` entry point starts from indexed single-cell BAMs and an indexed normal BAM or CRAM. Supply bulk exclusion sites and either generate HC4K sites or supply a checkpoint. The historical run uses the external annotated MT9 table because the source procedure that constructed MT9 was not in the archive. Four historical HC4K sites were absent from the rerun primary P21 table. Substituting the P21 calls would change the tree input.
 
 ## Required inputs
 
@@ -17,10 +17,10 @@ Create a private Nextflow parameter JSON outside version control. Use absolute p
 | scan2_resources | Directory containing the uncompressed SCAN2 dbSNP VCF and index, Eagle resources and 6 Mb BED described in [downstream.md](downstream.md) |
 | scan2_gatk | Optional. Keep `native` for the historical workflow. See [experimental Nextflow scatter and gather](downstream.md#optional-nextflow-gatk-scatter-and-gather). |
 | scan2_joblimit | Explicit positive child job limit for the nested Snakemake scheduler |
-| hc_annotated or hc4k_sites | Normal-annotated MT9 TSV for HC4K selection or a verified four-column site table |
+| hc_annotated or hc4k_sites | Optional when generating MT9. Supply an annotated MT9 TSV or a verified four-column site table to replay HC4K. |
 | bulk_sites | Matched common bulk SNVs with CHROM, POS, REF, ALT columns. The historical set equals both original bulk depth site sets. |
 
-To generate [HC bulk counts](downstream.md#bulk-tumor-and-normal-counts), optionally supply one indexed `tumor_bam` or `tumor_cram`. The workflow uses the new HC candidate sites, shares the prepared normal alignment and generates the [HC master table](downstream.md#hc-master-table). Omitting both skips this branch. To also generate [HC MT9](downstream.md#hc-mt9), supply the blacklist and all four maximum thresholds. FULL uses the generated master table. Omit all five MT9 options to stop this branch at the master table. Normal annotation remains external, so FULL still requires annotated MT9 or HC4K sites and the separate bulk exclusion input.
+To generate [HC bulk counts](downstream.md#bulk-tumor-and-normal-counts), optionally supply one indexed `tumor_bam` or `tumor_cram`. The workflow uses the new HC candidate sites, shares the prepared normal alignment and generates the [HC master table](downstream.md#hc-master-table). Omitting both skips this branch. To also generate [HC MT9](downstream.md#hc-mt9), supply the blacklist and all four maximum thresholds. FULL uses the generated master table. Omit all five MT9 options to stop this branch at the master table. Without checkpoints, FULL runs [normal annotation](downstream.md#hc-normal-annotation) on generated MT9 sites and selects HC4K. An explicit hc_annotated takes priority over hc4k_sites, which takes priority over generating annotations. Bulk exclusion sites remain a separate input.
 
 For historical cohort prefixes, enable `historical_cell_names` and use the short donor_sc_number as cell_id with the full alignment ID in sample_id. Other runs should use the same IDs across all callers. Supply `bulk_presence` to request the separate historical wide matrix. To restart from saved SCAN2 cell objects instead of submitting a new master, set `scan2_objects` to the call_mutations directory containing one subdirectory per sample_id. That path requires no job limit or SCAN2 reference bundle.
 
