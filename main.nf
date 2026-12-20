@@ -1,3 +1,4 @@
+include { BULK_EXCLUSION as EXTRACT_BULK_SITES } from './modules/sequoia/bulk_exclusion'
 include { ANNOTATE_HC_NORMAL } from './subworkflows/hc_normal_annotation'
 include { HC_MT9 as SELECT_MT9 } from './modules/haplotypecaller/mt9'
 include { HC_MASTER_TABLE as BUILD_HC_MASTER_TABLE } from './modules/haplotypecaller/master_table'
@@ -231,6 +232,10 @@ workflow HC_CANDIDATES {
     HC_CANDIDATE_SITES(donorId(), requiredFile('subtracted_vcf'))
 }
 
+workflow BULK_EXCLUSION {
+    EXTRACT_BULK_SITES(donorId(), requiredFile('bulk_vcf'))
+}
+
 workflow HC_BULK_COUNTS {
     donor = donorId()
     sites = Channel.of(requiredFile('hc_sites'))
@@ -421,7 +426,12 @@ workflow FULL {
     if (params.chromosomes) error 'FULL always calls the complete primary chromosome set'
     ref = referenceFiles()
     db = dbsnpReference()
-    bulk = requiredFile('bulk_sites')
+    if (params.bulk_sites) {
+        bulk = Channel.value(requiredFile('bulk_sites'))
+    } else {
+        EXTRACT_BULK_SITES(donor, requiredFile('bulk_vcf'))
+        bulk = EXTRACT_BULK_SITES.out.sites
+    }
     if (!runMt9 && !params.hc_annotated && !params.hc4k_sites)
         error 'Provide --hc_annotated, --hc4k_sites or configure MT9 generation'
     if (runMt9) {
@@ -504,7 +514,7 @@ workflow FULL {
     if (params.bulk_presence) {
         HISTORICAL_MERGE(donor, cb, hc, sc, requiredFile('bulk_presence'))
     }
-    BUILD_DEPTHS(donor, cb, hc, sc, tuple(bulk, bulk))
+    BUILD_DEPTHS(donor, cb, hc, sc, bulk.map { sites -> tuple(sites, sites) })
     SEQUOIA_TREE(donor, BUILD_DEPTHS.out.matrices, file("${projectDir}/bin/check_depths.py"))
 }
 

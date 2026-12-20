@@ -1,6 +1,6 @@
 # One-donor analysis on WashU
 
-The `FULL` entry point starts from indexed single-cell BAMs and an indexed normal BAM or CRAM. Supply bulk exclusion sites and either generate HC4K sites or supply a checkpoint. The historical run uses the external annotated MT9 table because the source procedure that constructed MT9 was not in the archive. Four historical HC4K sites were absent from the rerun primary P21 table. Substituting the P21 calls would change the tree input.
+The `FULL` entry point starts from indexed single-cell BAMs and an indexed normal BAM or CRAM. Supply a filtered somatic VCF or bulk exclusion sites and either generate HC4K sites or supply a checkpoint. The historical run uses the external annotated MT9 table because the source procedure that constructed MT9 was not in the archive. Four historical HC4K sites were absent from the rerun primary P21 table. Substituting the P21 calls would change the tree input.
 
 ## Required inputs
 
@@ -18,7 +18,21 @@ Create a private Nextflow parameter JSON outside version control. Use absolute p
 | scan2_gatk | Optional. Keep `native` for the historical workflow. See [experimental Nextflow scatter and gather](downstream.md#optional-nextflow-gatk-scatter-and-gather). |
 | scan2_joblimit | Explicit positive child job limit for the nested Snakemake scheduler |
 | hc_annotated or hc4k_sites | Optional when generating MT9. Supply an annotated MT9 TSV or a verified four-column site table to replay HC4K. |
-| bulk_sites | Matched common bulk SNVs with CHROM, POS, REF, ALT columns. The historical set equals both original bulk depth site sets. |
+| bulk_vcf | Matched hard-filtered somatic VCF or VCF.gz. Required unless bulk_sites is supplied. |
+| bulk_sites | Optional checkpoint TSV with CHROM, POS, REF, ALT columns. Takes precedence over bulk_vcf. |
+
+### Bulk exclusion
+
+```bash
+nextflow run "$project/main.nf" -profile washu -entry BULK_EXCLUSION \
+    --donor_id "$donor" --bulk_vcf "$filtered_vcf"
+```
+
+The process retains exact PASS records with one distinct A/C/G/T base on each side, skips multiallelic records and writes unique, lexicographically sorted rows to `sequoia/<donor>.bulk_sites.tsv`. It stops if no sites qualify. FILTER=. does not qualify. No depth or VAF cutoffs are applied.
+
+FULL excludes the same sites from both Sequoia depth matrices. The OR consensus is unchanged. The single-VCF method replaces the historical intersection of two somatic call sets. For historical replay use the archived intersection as `bulk_sites`.
+
+### HC inputs
 
 To generate [HC bulk counts](downstream.md#bulk-tumor-and-normal-counts), optionally supply one indexed `tumor_bam` or `tumor_cram`. The workflow uses the new HC candidate sites, shares the prepared normal alignment and generates the [HC master table](downstream.md#hc-master-table). Omitting both skips this branch. To also generate [HC MT9](downstream.md#hc-mt9), supply the blacklist and all four maximum thresholds. FULL uses the generated master table. Omit all five MT9 options to stop this branch at the master table. Without checkpoints, FULL runs [normal annotation](downstream.md#hc-normal-annotation) on generated MT9 sites and selects HC4K. An explicit hc_annotated takes priority over hc4k_sites, which takes priority over generating annotations. Bulk exclusion sites remain a separate input.
 
