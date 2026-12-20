@@ -1,3 +1,4 @@
+include { HC_MASTER_TABLE as BUILD_HC_MASTER_TABLE } from './modules/haplotypecaller/master_table'
 include { COUNT_HC_BULK } from './subworkflows/hc_bulk_counts'
 include { HC_CANDIDATE_SITES } from './modules/haplotypecaller/candidate_sites'
 include { SCAN2_GATK_CALLS } from './subworkflows/scan2_gatk'
@@ -235,6 +236,11 @@ workflow HC_BULK_COUNTS {
     COUNT_HC_BULK(donor, sites, PREPARE_NORMAL_BAM.out.bam, recountReference())
 }
 
+workflow HC_MASTER_TABLE {
+    BUILD_HC_MASTER_TABLE(donorId(), requiredFile('hc_candidates'),
+                          tuple(requiredFile('tumor_counts'), requiredFile('normal_counts')))
+}
+
 workflow HC_P21 {
     HC_NORMALIZE(donorId(), requiredFile('subtracted_vcf'))
 }
@@ -412,6 +418,10 @@ workflow FULL {
     JOINT_HC(donor, SC_HAPLOTYPECALLER.out.gvcf, ref, normalVcf)
     if (params.tumor_bam || params.tumor_cram) {
         COUNT_HC_BULK(donor, JOINT_HC.out.candidate_sites, normal, tuple(ref[0], ref[1]))
+        bulkCounts = COUNT_HC_BULK.out.counts.map { label, dir ->
+            tuple(dir.resolve('tumor.counts'), dir.resolve('normal.counts'))
+        }
+        BUILD_HC_MASTER_TABLE(donor, JOINT_HC.out.candidates, bulkCounts)
     }
     BOTH_CONBASE(PREPARE_CALLER.out.prepared, cohort, normal, GERMLINE_FILTERING.out.sites,
                  GERMLINE_FILTERING.out.hets, tuple(ref[0], ref[1]))

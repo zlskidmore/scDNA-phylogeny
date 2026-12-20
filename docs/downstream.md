@@ -55,6 +55,20 @@ For CRAM, replace `--normal_bam` with `--cram` or `--tumor_bam` with `--tumor_cr
 
 The historical interval list and both count tables matched byte for byte when regenerated from the original candidate list and archived bam-readcount files. Recounting the original alignments still needs validation.
 
+### HC master table
+
+`FULL` builds the table automatically when supplied with a tumor alignment. To reuse saved candidates and counts without recalling or recounting variants, run
+
+```bash
+nextflow run "$project/main.nf" -profile washu -entry HC_MASTER_TABLE \
+    --donor_id example --hc_candidates /path/to/example.hc_candidates.tsv \
+    --tumor_counts /path/to/tumor.counts --normal_counts /path/to/normal.counts
+```
+
+Use the five-column candidate table and two count tables from the same donor. The process joins on CHROM and POS, rejects missing or duplicate count records and preserves all candidate sites. It calculates each VAF as the ALT base count divided by coverage, using -0.1 for zero coverage. Output is `haplotypecaller/master_table/<donor>.hc_master_table.tsv` under the output directory. The table retains the original 19 fields and sorts chromosome and position as text. It omits the original R row numbers and uses tabs.
+
+Historical replay from the archived filtered HC VCF and both bulk bam-readcount files matched all 21,121 ordered rows across 19 fields within an absolute VAF tolerance of 1e-14. This checks the transformations downstream of those inputs. MT9 selection is separate.
+
 **HC4K is a separate selection.** `HC4K` accepts a normal-annotated MT9 table as `hc_annotated` and a `donor_id`. It applies N.cov > 14 and N.VAF < 0.1. Where alt_count is nonzero the absolute BRC mapping-quality difference must be < 5 and alt_ppairs > 0.9. This reproduced 4,469 sites from 5,148 annotated candidates. The original MT9 candidate generation was external. Supply that annotated input or a verified HC4K site list. Never substitute the entire P21 result.
 
 ## SCAN2

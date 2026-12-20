@@ -20,7 +20,7 @@ Create a private Nextflow parameter JSON outside version control. Use absolute p
 | hc_annotated or hc4k_sites | Normal-annotated MT9 TSV for HC4K selection or a verified four-column site table |
 | bulk_sites | Matched common bulk SNVs with CHROM, POS, REF, ALT columns. The historical set equals both original bulk depth site sets. |
 
-To generate [HC bulk counts](downstream.md#bulk-tumor-and-normal-counts), optionally supply one indexed `tumor_bam` or `tumor_cram`. The workflow uses the new HC candidate sites and shares the prepared normal alignment. Omitting both skips this branch. Bulk counts do not replace the MT9 or bulk exclusion inputs.
+To generate [HC bulk counts](downstream.md#bulk-tumor-and-normal-counts), optionally supply one indexed `tumor_bam` or `tumor_cram`. The workflow uses the new HC candidate sites, shares the prepared normal alignment and generates the [HC master table](downstream.md#hc-master-table). Omitting both skips this branch. Bulk counts do not replace the MT9 or bulk exclusion inputs.
 
 For historical cohort prefixes, enable `historical_cell_names` and use the short donor_sc_number as cell_id with the full alignment ID in sample_id. Other runs should use the same IDs across all callers. Supply `bulk_presence` to request the separate historical wide matrix. To restart from saved SCAN2 cell objects instead of submitting a new master, set `scan2_objects` to the call_mutations directory containing one subdirectory per sample_id. That path requires no job limit or SCAN2 reference bundle.
 
