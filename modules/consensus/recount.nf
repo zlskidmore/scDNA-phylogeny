@@ -3,11 +3,12 @@ process COUNT_INTERVALS {
     input:
     tuple val(label), path(sites)
     output:
-    tuple val(label), path('targets.bed'), path('positions.tsv')
+    tuple val(label), path('targets.*'), path('positions.tsv')
     script:
+    def bulk = label == 'hc_bulk'
     """
-    python3 "${projectDir}/bin/count_intervals.py" "${sites}"
-    test -s targets.bed
+    python3 "${projectDir}/bin/count_intervals.py" "${sites}" ${bulk ? '--one-based' : ''}
+    test -s ${bulk ? 'targets.list' : 'targets.bed'}
     """
 }
 
@@ -33,6 +34,6 @@ process COUNT_TABLES {
     tuple val(label), path("${label}")
     script:
     """
-    python3 "${projectDir}/bin/sam_brc_to_table.py" "${positions}" raw "${label}"
+    python3 "${projectDir}/bin/sam_brc_to_table.py" "${positions}" raw "${label}" ${label == 'hc_bulk' ? '--bulk-order' : ''}
     """
 }

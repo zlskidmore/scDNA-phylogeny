@@ -39,11 +39,28 @@ def parse_brc(path):
     return data
 
 
+def bulk_site_order(sites, data):
+    # The original bulk converter added uncovered positions after observed ones
+    # within each chromosome. Tumor and normal tables can therefore differ in order.
+    targets = set(sites)
+    by_chrom = {}
+    for chrom, pos in data:
+        if (chrom, pos) in targets:
+            by_chrom.setdefault(chrom, []).append(pos)
+    for chrom, pos in sites:
+        if (chrom, pos) not in data:
+            by_chrom.setdefault(chrom, []).append(pos)
+    for chrom, positions in by_chrom.items():
+        for pos in positions:
+            yield chrom, pos
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("site_list")
     parser.add_argument("brc_dir")
     parser.add_argument("out_dir")
+    parser.add_argument("--bulk-order", action="store_true")
     args = parser.parse_args()
 
     sites = read_sites(args.site_list)
@@ -61,7 +78,8 @@ def main():
         with open(out_path, "w", newline="") as out:
             writer = csv.writer(out, delimiter="\t", lineterminator="\n")
             writer.writerow(["CHROM", "POS", "cov", *BASES])
-            for chrom, pos in sites:
+            ordered = bulk_site_order(sites, data) if args.bulk_order else sites
+            for chrom, pos in ordered:
                 row = data.get((chrom, pos), {"cov": 0, **{base: 0 for base in BASES}})
                 writer.writerow([chrom, pos, row["cov"], *[row[base] for base in BASES]])
         print(out_path)

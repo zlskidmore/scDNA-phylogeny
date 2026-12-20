@@ -1,11 +1,19 @@
 # Working on scDNA-phylogeny
 
+## Version 1 objectives
+
+- Reproduce the historical analysis, including its tool versions, thresholds, site selection and output conventions. Document and validate any necessary differences.
+- Use Nextflow to coordinate restartable steps. Preserve completed work and verify recovery with `-resume`, including nested SCAN2 jobs.
+- Keep all analysis code in this repository or versioned Docker images. Require no private WashU script directories or personal software installations.
+- Run on WashU and support other LSF sites through configuration. Keep site settings separate from analytical logic.
+- Validate against historical intermediates and final results before changing methods. Keep native SCAN2 as the default. Defer cloud support, optimization and unrelated redesign.
+
 ## Collaboration
 
 - For every commit Codex helps create, keep the user's Git identity as author and include the trailer `Co-authored-by: Codex <noreply@openai.com>` exactly once after a blank line at the end of the commit message.
 - Treat this as a Nextflow learning project. Discuss architecture before writing code.
 - Implement one process at a time. Explain new concepts briefly and trace how the input reaches the task and where the output goes.
-- Start with one donor and Conbase normalization. Stop after comparing the result and discuss the next process with the user.
+- Work with one donor at a time. Compare each new stage against its historical counterpart before proceeding.
 - Keep examples small. Introduce a subworkflow when there are related processes to connect.
 
 ## Implementation

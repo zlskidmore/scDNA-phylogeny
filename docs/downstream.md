@@ -38,6 +38,23 @@ nextflow run main.nf -entry HC_CANDIDATES -profile washu \
 
 Under `haplotypecaller/master_table/`, the file `<donor>.hc_candidates.tsv` contains CHROM, POS, REF, ALT and ncells. The matching `<donor>.hc_sites.tsv` contains the four site columns for recounting. Replaying the archived filtered candidate VCF reproduced all 21,121 historical site keys and counts. This checks counting on retained sites. Selection from a new upstream call set needs separate validation.
 
+### Bulk tumor and normal counts
+
+Use the four-column candidate site list before MT9 selection. Run in a separate directory per donor.
+
+```bash
+nextflow run "$project/main.nf" -profile washu -entry HC_BULK_COUNTS \
+    --donor_id example --hc_sites /path/to/example.hc_sites.tsv \
+    --normal_bam /path/to/normal.bam --tumor_bam /path/to/tumor.bam \
+    --fasta /path/to/reference.fa -with-trace
+```
+
+For CRAM, replace `--normal_bam` with `--cram` or `--tumor_bam` with `--tumor_cram`. Supply adjacent `.bam.bai` or `.cram.crai` indexes, FASTA and `.fai`, plus the reference dictionary for CRAM conversion. The role comes from the input parameter. Verify you selected the intended tumor and matched normal.
+
+`COUNT_SITES` runs bam-readcount with `-w1` once per alignment. The historical bulk targets use one-based CHROM/POS/POS. Single-cell recount retains its existing BED convention. The files `counts/hc_bulk/tumor.counts` and `counts/hc_bulk/normal.counts` contain CHROM, POS, cov, A, C, T, G and N. Zero-filled missing positions follow observed positions within each chromosome. Join the tables by CHROM and POS because row order can differ. VAF calculation and MT9 selection are separate steps.
+
+The historical interval list and both count tables matched byte for byte when regenerated from the original candidate list and archived bam-readcount files. Recounting the original alignments still needs validation.
+
 **HC4K is a separate selection.** `HC4K` accepts a normal-annotated MT9 table as `hc_annotated` and a `donor_id`. It applies N.cov > 14 and N.VAF < 0.1. Where alt_count is nonzero the absolute BRC mapping-quality difference must be < 5 and alt_ppairs > 0.9. This reproduced 4,469 sites from 5,148 annotated candidates. The original MT9 candidate generation was external. Supply that annotated input or a verified HC4K site list. Never substitute the entire P21 result.
 
 ## SCAN2

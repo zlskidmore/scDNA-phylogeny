@@ -1,3 +1,4 @@
+include { COUNT_HC_BULK } from './subworkflows/hc_bulk_counts'
 include { HC_CANDIDATE_SITES } from './modules/haplotypecaller/candidate_sites'
 include { SCAN2_GATK_CALLS } from './subworkflows/scan2_gatk'
 include { BOTH_CONBASE } from './subworkflows/both_conbase'
@@ -227,6 +228,13 @@ workflow HC_CANDIDATES {
     HC_CANDIDATE_SITES(donorId(), requiredFile('subtracted_vcf'))
 }
 
+workflow HC_BULK_COUNTS {
+    donor = donorId()
+    sites = Channel.of(requiredFile('hc_sites'))
+    PREPARE_NORMAL_BAM(donor, params.normal_bam, params.cram, params.fasta)
+    COUNT_HC_BULK(donor, sites, PREPARE_NORMAL_BAM.out.bam, recountReference())
+}
+
 workflow HC_P21 {
     HC_NORMALIZE(donorId(), requiredFile('subtracted_vcf'))
 }
@@ -402,6 +410,9 @@ workflow FULL {
 
     SC_HAPLOTYPECALLER(cells, ref)
     JOINT_HC(donor, SC_HAPLOTYPECALLER.out.gvcf, ref, normalVcf)
+    if (params.tumor_bam || params.tumor_cram) {
+        COUNT_HC_BULK(donor, JOINT_HC.out.candidate_sites, normal, tuple(ref[0], ref[1]))
+    }
     BOTH_CONBASE(PREPARE_CALLER.out.prepared, cohort, normal, GERMLINE_FILTERING.out.sites,
                  GERMLINE_FILTERING.out.hets, tuple(ref[0], ref[1]))
 
