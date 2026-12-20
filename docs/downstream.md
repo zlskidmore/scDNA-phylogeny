@@ -25,6 +25,19 @@ Supply the original unfiltered `normal_vcf` to continue through joint genotyping
 
 Five single-cell quality filters precede PASS selection. Subtraction uses positional overlap, including a different alternate at the same position. `HC_P21` resumes from `subtracted_vcf` and `donor_id`. P21 excludes multiallelic sites and homozygous alternate calls and requires QD ≥ 6, GQ ≥ 30, DP ≥ 6 and ≥ 3 alternate reads in at least two qualifying cells. The final table retains chr1–22, X and Y.
 
+### HC master-table candidates
+
+`JOINT_HC` branches at the normal-subtracted PASS SNP VCF. Consensus still counts only passing cell calls. For the master table, `HC_CANDIDATE_SITES` retains primary biallelic SNPs with QD ≥ 6 and at least two heterozygous cells meeting DP ≥ 6, alternate depth ≥ 3 and GQ ≥ 30. At retained sites, `ncells` counts every heterozygous cell meeting the depth thresholds, including low or missing GQ.
+
+To run just this branch with an existing normal-subtracted VCF, use
+
+```bash
+nextflow run main.nf -entry HC_CANDIDATES -profile washu \
+    --donor_id example --subtracted_vcf /path/to/subtracted.vcf.gz
+```
+
+Under `haplotypecaller/master_table/`, the file `<donor>.hc_candidates.tsv` contains CHROM, POS, REF, ALT and ncells. The matching `<donor>.hc_sites.tsv` contains the four site columns for recounting. Replaying the archived filtered candidate VCF reproduced all 21,121 historical site keys and counts. This checks counting on retained sites. Selection from a new upstream call set needs separate validation.
+
 **HC4K is a separate selection.** `HC4K` accepts a normal-annotated MT9 table as `hc_annotated` and a `donor_id`. It applies N.cov > 14 and N.VAF < 0.1. Where alt_count is nonzero the absolute BRC mapping-quality difference must be < 5 and alt_ppairs > 0.9. This reproduced 4,469 sites from 5,148 annotated candidates. The original MT9 candidate generation was external. Supply that annotated input or a verified HC4K site list. Never substitute the entire P21 result.
 
 ## SCAN2

@@ -1,3 +1,4 @@
+include { HC_CANDIDATE_SITES } from './modules/haplotypecaller/candidate_sites'
 include { SCAN2_GATK_CALLS } from './subworkflows/scan2_gatk'
 include { BOTH_CONBASE } from './subworkflows/both_conbase'
 include { SELECT_HC4K } from './modules/haplotypecaller/hc4k'
@@ -220,6 +221,10 @@ workflow HC_JOINT {
         tuple([donor_id: donor, cell_id: id], g, file("${g}.tbi", checkIfExists: true, glob: false))
     }
     JOINT_HC(donor, calls, referenceFiles(), requiredFile('normal_vcf'))
+}
+
+workflow HC_CANDIDATES {
+    HC_CANDIDATE_SITES(donorId(), requiredFile('subtracted_vcf'))
 }
 
 workflow HC_P21 {

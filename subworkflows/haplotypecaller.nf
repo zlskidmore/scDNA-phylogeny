@@ -1,3 +1,4 @@
+include { HC_CANDIDATE_SITES } from '../modules/haplotypecaller/candidate_sites'
 include { HC_COMBINE; HC_GENOTYPE; HC_SNPS; HC_FILTER; HC_PASS; HC_SUBTRACT; HC_COMPRESS; HC_NORMALIZE } from '../modules/haplotypecaller/joint'
 
 workflow JOINT_HC {
@@ -22,7 +23,10 @@ workflow JOINT_HC {
     HC_SUBTRACT(HC_PASS.out, normal)
     HC_COMPRESS(HC_SUBTRACT.out)
     HC_NORMALIZE(donor, HC_COMPRESS.out.vcf)
+    HC_CANDIDATE_SITES(donor, HC_COMPRESS.out.vcf)
 
     emit:
     calls_tsv = HC_NORMALIZE.out.calls
+    candidates = HC_CANDIDATE_SITES.out.candidates
+    candidate_sites = HC_CANDIDATE_SITES.out.sites
 }
