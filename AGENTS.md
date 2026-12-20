@@ -2,6 +2,7 @@
 
 ## Collaboration
 
+- For every commit Codex helps create, keep the user's Git identity as author and include the trailer `Co-authored-by: Codex <noreply@openai.com>` exactly once after a blank line at the end of the commit message.
 - Treat this as a Nextflow learning project. Discuss architecture before writing code.
 - Implement one process at a time. Explain new concepts briefly and trace how the input reaches the task and where the output goes.
 - Start with one donor and Conbase normalization. Stop after comparing the result and discuss the next process with the user.
