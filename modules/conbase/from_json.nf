@@ -3,7 +3,7 @@ process CONBASE_FROM_JSON {
 
     input:
     tuple val(donor_id), path('stats.json')
-    path 'assets'
+    path(assets, stageAs: 'assets/*')
     path 'prepare_conbase.py'
 
     output:

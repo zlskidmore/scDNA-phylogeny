@@ -9,6 +9,7 @@ workflow PREPARE_NORMAL_BAM {
 
     main:
     sample_id = "${donor_id}_normal"
+    if (bam_path && cram_path) error 'Choose either --normal_bam or --cram'
     if (bam_path) {
         existing = file(bam_path, checkIfExists: true, glob: false)
         bai = file("${existing}.bai", checkIfExists: true, glob: false)

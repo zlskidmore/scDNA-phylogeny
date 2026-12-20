@@ -16,6 +16,7 @@ process START_SCAN2 {
     output:
     path 'analysis/call_mutations/*/scan2_object.rda', emit: objects
     path 'object_names.txt', emit: names
+    path 'scan2_objects.path', emit: checkpoint
 
     script:
     def setup = ''
@@ -52,5 +53,6 @@ process START_SCAN2 {
         basename "\$(dirname "\$obj")"
     done | LC_ALL=C sort > object_names.txt
     diff <(printf '%s\\n' ${ids.join(' ')} | LC_ALL=C sort) object_names.txt
+    echo "\$PWD/analysis/call_mutations" > scan2_objects.path
     """
 }

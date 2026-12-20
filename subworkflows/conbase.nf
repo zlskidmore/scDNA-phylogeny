@@ -1,3 +1,4 @@
+include { helperFiles } from './inputs'
 include { CONBASE_FROM_JSON } from '../modules/conbase/from_json'
 include { READ_SAMPLESHEET } from './read_samplesheet'
 include { PREPARE_NORMAL_BAM } from './prepare_normal_bam'
@@ -19,8 +20,8 @@ workflow PREPARE_CALLER {
     }
     PREPARE_NORMAL_BAM(donor, params.normal_bam, params.cram, params.fasta)
     CONBASE_PREPARE(cohort, PREPARE_NORMAL_BAM.out.bam,
-                     file("${projectDir}/assets/conbase", checkIfExists: true),
-                     file("${projectDir}/bin/prepare_conbase.py", checkIfExists: true))
+                     helperFiles(['Params.py', 'washu.patch'], 'assets/conbase'),
+                     helperFiles(['prepare_conbase.py'])[0])
 
     emit:
     prepared = CONBASE_PREPARE.out.prepared
@@ -58,7 +59,7 @@ workflow ANALYZE_CALLS {
 
     main:
     CONBASE_ANALYZE(stats, configured)
-    CONBASE_NORMALIZE(CONBASE_ANALYZE.out.mutations)
+    CONBASE_NORMALIZE(CONBASE_ANALYZE.out.mutations, helperFiles(['conbase_tsv_to_consensus_tsv.py']))
 
     emit:
     mutations = CONBASE_ANALYZE.out.mutations
@@ -73,8 +74,8 @@ workflow REPLAY_CONBASE {
 
     main:
     CONBASE_FROM_JSON(stats,
-                     file("${projectDir}/assets/conbase", checkIfExists: true),
-                     file("${projectDir}/bin/prepare_conbase.py", checkIfExists: true))
+                     helperFiles(['Params.py', 'washu.patch'], 'assets/conbase'),
+                     helperFiles(['prepare_conbase.py'])[0])
     ANALYZE_CALLS(stats, CONBASE_FROM_JSON.out.configured)
 
     emit:

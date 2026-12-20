@@ -5,6 +5,7 @@ process HC_CANDIDATE_SITES {
     input:
     val donor
     path vcf
+    path(helpers, stageAs: 'helpers/*')
 
     output:
     path "${donor}.hc_candidates.tsv", emit: candidates
@@ -12,7 +13,7 @@ process HC_CANDIDATE_SITES {
 
     script:
     """
-    python3 "${projectDir}/bin/hc_candidate_sites.py" --vcf "${vcf}" \\
+    PYTHONPATH=helpers python3 -B "helpers/hc_candidate_sites.py" --vcf "${vcf}" \\
         --out "${donor}.hc_candidates.tsv" --sites "${donor}.hc_sites.tsv"
     """
 }

@@ -1,0 +1,36 @@
+# Restart and recovery
+
+## First run after the workflow refactor
+
+Use a separate launch directory per donor with fresh work and output directories. Keep older results for comparison. Omit `-resume`, `gvcf_dir` and `scan2_objects` when testing both raw callers. To exercise MT9 generation also omit `hc_annotated` and `hc4k_sites` and supply the tumor alignment, blacklist and four thresholds. Use the historical `bulk_sites` checkpoint when comparing against an archived intersection.
+
+## Resume a failed run
+
+1. Identify the run with `nextflow log` from the original launch directory. Check its trace, driver log and failing task's `.command.err`.
+2. Check `bjobs -w` and `bjobs -l JOB_ID` for this run. Native SCAN2 launches its own jobs. Confirm the driver, master and children have stopped before starting another driver against the same work directory. A child can outlive its master. Match the working directory and job IDs before stopping anything.
+3. Restore the original environment, profile and inputs. Preserve `.nextflow/` and the work directory, including `work/.helpers`. Use the original work directory option if it was customized. Supply the previous run name explicitly.
+
+```bash
+nextflow run "$project/main.nf" -entry FULL -profile washu \
+    -params-file "$run_config" -resume "$run_name" \
+    -ansi-log false -with-trace -with-report
+```
+
+Inspect cached and submitted process names. Changing a threshold should allow reuse of independent tasks. Changes to process names, task commands, input metadata or helper contents can invalidate cache entries. This refactor changes process scopes, so older runs may need explicit checkpoints. Small repository helpers are staged from content-specific snapshots under the work directory. Identical code can reuse those files across worktrees. Large input alignments are never copied by this mechanism.
+
+## Explicit checkpoints
+
+Use either or both options with FULL. Only reuse checkpoints from the same donor, reference, sample set and compatible caller settings. The original samplesheet and alignments remain necessary for other branches.
+
+| Option | Directory contents | Expected next task |
+| --- | --- | --- |
+| `--gvcf_dir` | One `<cell_id>.hc.g.vcf.gz` and adjacent `.tbi` per cell, normally under `haplotypecaller/gvcf` | HC_COMBINE |
+| `--scan2_objects` | One `<sample_id>/scan2_object.rda` per cell under the completed analysis's `call_mutations` directory | SCAN2_RESCUE |
+
+GVCF files and indexes must be nonempty. Joint calling checks each embedded sample name against the samplesheet. The SCAN2 object lookup checks the expected paths and sizes. This cannot verify the biological provenance of an R object. Successful raw SCAN2 runs publish `scan2/object_names.txt` and `scan2/scan2_objects.path`. The latter contains the directory to pass as `--scan2_objects`. It depends on the original work directory remaining available.
+
+## If native SCAN2 failed midway
+
+Nextflow caches the native master as one task. It cannot resume individual Snakemake jobs. Locate the failed START_SCAN2 work directory using the trace and inspect `analysis/.snakemake/log`, the master log and LSF child errors. Keep the original analysis and logs. Never pass a partial object directory to rescue.
+
+If all objects were produced and the native run finished successfully, use the completed directory above. Otherwise correct the failure and resume without `--scan2_objects`. Budget for a fresh native master. Reusing partial Snakemake state requires a separate manual recovery in the original analysis directory. Do not start a second master while that recovery is active. The experimental Nextflow GATK backend is outside the version 1 recovery path.

@@ -5,46 +5,24 @@ from collections import defaultdict
 
 
 def parse_call_tsv(path, caller_name):
-    """
-    Supports two schemas:
-    1) long: CHROM POS REF ALT CELL CALLER PASS
-    2) conbase-wide: CHROM POS REF ALT ... <cell:DP columns>
-    Returns set of (chrom,pos,ref,alt,cell)
-    """
     calls = set()
-    with open(path, newline="") as f:
-        r = csv.DictReader(f, delimiter="\t")
-        fields = r.fieldnames or []
-
-        long_ok = all(k in fields for k in ["CHROM", "POS", "REF", "ALT", "CELL"])
-        wide_cells = [c for c in fields if c.endswith(":DP")]
-
-        if long_ok:
-            for row in r:
-                p = str(row.get("PASS", "1")).strip().lower()
-                pass_ok = p not in {"0", "false", "f", "fail", "failed"}
-                if not pass_ok:
-                    continue
-                calls.add((row["CHROM"], row["POS"], row["REF"], row["ALT"], row["CELL"]))
-            return calls
-
-        if wide_cells:
-            for row in r:
-                for c in wide_cells:
-                    raw = (row.get(c) or "").strip()
-                    if not raw:
-                        continue
-                    try:
-                        dp = float(raw.split(":", 1)[0])
-                    except Exception:
-                        try:
-                            dp = float(raw)
-                        except Exception:
-                            dp = 0.0
-                    if dp > 0:
-                        calls.add((row["CHROM"], row["POS"], row["REF"], row["ALT"], c.replace(":DP", "")))
-            return calls
-
+    with open(path, newline="") as stream:
+        rows = csv.DictReader(stream, delimiter="\t")
+        fields = rows.fieldnames or []
+        keys = ["CHROM", "POS", "REF", "ALT", "CELL"]
+        if not set(keys + ["PASS"]).issubset(fields) or len(fields) != len(set(fields)):
+            raise ValueError(f"{caller_name}: expected a normalized call table with CELL and PASS")
+        for row in rows:
+            if None in row or any(not (row[k] or "").strip() for k in keys):
+                raise ValueError(f"{path}: malformed call at line {rows.line_num}")
+            flag = (row["PASS"] or "").strip().lower()
+            if flag in {"0", "false", "f", "fail", "failed"}:
+                continue
+            if flag not in {"1", "true", "t", "pass"}:
+                raise ValueError(f"{path}: invalid PASS at line {rows.line_num}")
+            if int(row["POS"]) < 1:
+                raise ValueError(f"{path}: invalid position at line {rows.line_num}")
+            calls.add(tuple(row[k] for k in keys))
     return calls
 
 

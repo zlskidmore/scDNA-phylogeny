@@ -22,6 +22,7 @@ process SCAN2_RESCUE {
         args+=(--scan2-object "\${samples[i]}" "\$PWD/\$obj")
         i=\$((i+1))
     done
+    test "\$i" -eq ${labels.size()}
     "\${scan[@]}" init
     "\${scan[@]}" config --verbose --analysis rescue --rescue-target-fdr 0.01 "\${args[@]}"
     "\${scan[@]}" validate
@@ -34,12 +35,14 @@ process SCAN2_SITES {
     publishDir "${params.outdir}/scan2", mode: 'copy'
     input:
     path rescued
+    path(helpers, stageAs: 'helpers/*')
+
     output:
     path 'scan2.no_indels.refalt.list', emit: sites
     path 'scan2.1based.intervals.list', emit: intervals
     script:
     """
-    python3 "${projectDir}/bin/sam_extract_scan2_wrescue_sites.py" --rescued-muts "${rescued}" --out-prefix scan2 --primary-only
+    python3 -B "helpers/sam_extract_scan2_wrescue_sites.py" --rescued-muts "${rescued}" --out-prefix scan2 --primary-only
     """
 }
 
@@ -49,13 +52,15 @@ process SCAN2_NORMALIZE {
     val donor
     path sites
     path 'counts'
+    path(helpers, stageAs: 'helpers/*')
+
     output:
     path "${donor}.scan2.normalized.tsv", emit: calls
     path 'var_presence.tsv'
     script:
     """
-    python3 "${projectDir}/bin/sam_counts_to_var_presence.py" . "${sites}" counts/*.counts -c 6 -a 3
-    python3 "${projectDir}/bin/sam_var_presence_to_consensus_tsv.py" --var-presence var_presence.tsv \\
-        --out ${donor}.scan2.normalized.tsv --caller scan2 --primary-only --snv-only
+    python3 -B "helpers/sam_counts_to_var_presence.py" . "${sites}" counts/*.counts -c 6 -a 3
+    python3 -B "helpers/sam_var_presence_to_consensus_tsv.py" --var-presence var_presence.tsv \\
+        --out ${donor}.scan2.normalized.tsv ${params.historical_cell_names ? '--historical-cell-names' : ''} --caller scan2 --primary-only --snv-only
     """
 }

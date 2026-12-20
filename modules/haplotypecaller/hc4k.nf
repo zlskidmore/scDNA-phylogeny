@@ -5,12 +5,13 @@ process SELECT_HC4K {
     input:
     val donor
     path annotated
+    path(helpers, stageAs: 'helpers/*')
 
     output:
     path "${donor}.hc4k.tsv", emit: sites
 
     script:
     """
-    python3 "${projectDir}/bin/hc4k.py" "${annotated}" "${donor}.hc4k.tsv"
+    python3 -B "helpers/hc4k.py" "${annotated}" "${donor}.hc4k.tsv"
     """
 }

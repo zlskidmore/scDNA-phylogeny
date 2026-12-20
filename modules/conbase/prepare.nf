@@ -5,7 +5,7 @@ process CONBASE_PREPARE {
     input:
     tuple val(donor_id), val(metadata), path(bams, stageAs: 'bams/cell????.bam'), path(bais, stageAs: 'bams/cell????.bam.bai')
     tuple val(normal_id), path('bams/normal.bam'), path('bams/normal.bam.bai')
-    path 'assets'
+    path(assets, stageAs: 'assets/*')
     path 'prepare_conbase.py'
 
     output:

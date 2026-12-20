@@ -37,6 +37,11 @@ def main():
         fields = reader.fieldnames or []
         cell_cols = [c for c in fields if c.endswith(":DP")]
 
+        if not set(["CHROM", "POS", "REF", "ALT"]).issubset(fields) or not cell_cols:
+            raise ValueError("Expected Conbase site columns and cell:DP columns")
+        if len(set(fields)) != len(fields) or ":DP" in fields:
+            raise ValueError("Duplicate or unnamed Conbase columns")
+
         writer = csv.writer(w, delimiter="\t")
         writer.writerow(["CHROM", "POS", "REF", "ALT", "CELL", "CALLER", "PASS", "STATE", "DEPTH"])
 
@@ -46,7 +51,9 @@ def main():
             ref = (row.get("REF") or "").strip()
             alt = (row.get("ALT") or "").strip()
             if not chrom or not pos or not ref or not alt:
-                continue
+                raise ValueError(f"Missing site fields at line {reader.line_num}")
+            if None in row or None in row.values():
+                raise ValueError(f"Invalid row width at line {reader.line_num}")
 
             for col in cell_cols:
                 cell = col[:-3]

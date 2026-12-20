@@ -8,12 +8,13 @@ process HC_NORMAL_ANNOTATION {
     tuple val(sample), path('normal.bam'), path('normal.bam.bai')
     path 'normal.brc'
     tuple path('ref.fa'), path('ref.fa.fai')
+    path(helpers, stageAs: 'helpers/*')
 
     output:
     path "${donor}.hc_mt9.clean_with_normal_stats.tsv", emit: annotated
 
     script:
     """
-    python3 "${projectDir}/bin/hc_normal_annotation.py" mt9.tsv normal.bam normal.brc ref.fa > "${donor}.hc_mt9.clean_with_normal_stats.tsv"
+    python3 -B "helpers/hc_normal_annotation.py" mt9.tsv normal.bam normal.brc ref.fa > "${donor}.hc_mt9.clean_with_normal_stats.tsv"
     """
 }

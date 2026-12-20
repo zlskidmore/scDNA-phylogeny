@@ -107,8 +107,8 @@ def write_sequoia_matrix(path, samples, rows, value_key):
             )
 
 
-def build_rows(variants, count_paths, donor_id=None):
-    samples = [sample_name_from_counts(path, donor_id) for path in count_paths]
+def build_rows(variants, count_paths, donor_id=None, historical=False):
+    samples = [sample_name_from_counts(path, donor_id) if historical else Path(path).stem for path in count_paths]
     if len(samples) != len(set(samples)):
         raise SystemExit(f"ERROR: duplicate sample names parsed from counts: {samples}")
 
@@ -140,6 +140,7 @@ def main():
     parser.add_argument("--sequoia-totaldepth", required=True)
     parser.add_argument("--sequoia-variantdepth", required=True)
     parser.add_argument("--donor-id")
+    parser.add_argument('--historical-cell-names', action='store_true')
     args = parser.parse_args()
 
     variants = read_variants(args.variants)
@@ -147,7 +148,7 @@ def main():
     if not count_paths:
         raise SystemExit(f"ERROR: no .counts files found in {args.counts_dir}")
 
-    samples, rows = build_rows(variants, count_paths, args.donor_id)
+    samples, rows = build_rows(variants, count_paths, args.donor_id, args.historical_cell_names)
     Path(args.raw_totaldepth).parent.mkdir(parents=True, exist_ok=True)
     Path(args.raw_variantdepth).parent.mkdir(parents=True, exist_ok=True)
     Path(args.sequoia_totaldepth).parent.mkdir(parents=True, exist_ok=True)

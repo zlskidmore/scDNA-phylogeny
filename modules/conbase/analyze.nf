@@ -32,5 +32,14 @@ process CONBASE_ANALYZE {
             sys.exit('Conbase JSON sample order differs from Params.py group ' + group)
     PY
     python3 conbase/bin/Main.py --analyze ../stats.json single_cell_mutations
+    python3 - <<'PY'
+    import csv, json
+    with open('../stats.json') as stream:
+        expected = json.loads(stream.readline())['samples']
+    with open('../results/single_cell_mutations.tsv') as stream:
+        observed = [x[:-3] for x in next(csv.reader(stream, delimiter='\\t')) if x.endswith(':DP')]
+    if sorted(observed) != sorted(expected):
+        raise SystemExit('Conbase TSV cell IDs differ from configured samples')
+    PY
     """
 }

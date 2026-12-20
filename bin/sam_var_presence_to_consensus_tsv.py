@@ -29,6 +29,7 @@ def main():
     parser.add_argument("--present-value", default="1", help="Value treated as present")
     parser.add_argument("--primary-only", action="store_true", help="Keep chr1-22/chrX/chrY only")
     parser.add_argument("--snv-only", action="store_true", help="Keep single-nucleotide REF/ALT only")
+    parser.add_argument('--historical-cell-names', action='store_true')
     args = parser.parse_args()
 
     with open(args.var_presence, newline="") as inf:
@@ -68,7 +69,7 @@ def main():
                             row["POS"],
                             ref,
                             alt,
-                            normalize_cell_name(sample),
+                            normalize_cell_name(sample) if args.historical_cell_names else sample,
                             args.caller,
                             "1",
                             f"var_presence={args.present_value}",

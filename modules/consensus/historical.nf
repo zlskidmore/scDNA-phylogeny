@@ -7,6 +7,7 @@ process HISTORICAL_MERGE {
     tuple path('hc.tsv'), path('hc_counts')
     tuple path('scan2.tsv'), path('scan2_counts')
     path 'bulk.tsv'
+    path(helpers, stageAs: 'helpers/*')
 
     output:
     path "${donor}.*.tsv"
@@ -15,9 +16,9 @@ process HISTORICAL_MERGE {
     script:
     """
     for label in conbase hc scan2; do
-        python3 "${projectDir}/bin/sam_counts_to_var_presence.py" -c 1 -a 1 "presence/\$label" "\$label.tsv" \${label}_counts/*.counts
+        python3 -B "helpers/sam_counts_to_var_presence.py" -c 1 -a 1 "presence/\$label" "\$label.tsv" \${label}_counts/*.counts
     done
-    python3 "${projectDir}/bin/rebuild_merged_varpresence.py" --bulk bulk.tsv \\
+    python3 -B "helpers/rebuild_merged_varpresence.py" --bulk bulk.tsv \\
         --hc presence/hc/var_presence.tsv --conbase presence/conbase/var_presence.tsv \\
         --scan2 presence/scan2/var_presence.tsv --out ./${donor}.merged.tsv --summary ./${donor}.merged.summary.tsv
     """

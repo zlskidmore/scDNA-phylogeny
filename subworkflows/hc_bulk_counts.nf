@@ -13,7 +13,6 @@ workflow COUNT_HC_BULK {
     if ((params.tumor_bam && params.tumor_cram) || (!params.tumor_bam && !params.tumor_cram)) {
         error 'Supply exactly one of --tumor_bam and --tumor_cram'
     }
-    if (params.normal_bam && params.cram) error 'Choose either --normal_bam or --cram'
     tumorId = "${donor}_tumor"
     inputPath = file(params.tumor_bam ?: params.tumor_cram, checkIfExists: true, glob: false)
     if (inputPath == file(params.normal_bam ?: params.cram, glob: false)) {

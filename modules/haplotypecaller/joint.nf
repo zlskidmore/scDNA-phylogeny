@@ -3,6 +3,8 @@ process HC_COMBINE {
     input:
     tuple val(donor), path(gvcfs), path(indexes), val(samples)
     tuple path(fasta), path(fai), path(dict)
+    path(helpers, stageAs: 'helpers/*')
+
     output:
     tuple path('cohort.g.vcf.gz'), path('cohort.g.vcf.gz.tbi')
     script:
@@ -12,7 +14,7 @@ process HC_COMBINE {
     i=0
     for g in ${gvcfs.join(' ')}; do
         test -s "\$g.tbi"
-        bash "${projectDir}/bin/check_gvcf.sh" "\$g" "\${samples[i]}"
+        bash "helpers/check_gvcf.sh" "\$g" "\${samples[i]}"
         i=\$((i+1))
     done
     java -Xmx28g -jar /gatk/gatk-package-4.6.1.0-local.jar CombineGVCFs -R "${fasta}" ${inputs} -O cohort.g.vcf.gz
@@ -98,15 +100,18 @@ process HC_NORMALIZE {
     input:
     val donor
     path vcf
+    val sampleMap
+    path(helpers, stageAs: 'helpers/*')
+
     output:
     path "${donor}.hc.normalized.tsv", emit: calls
     path '*.summary.tsv'
     script:
     """
-    python3 "${projectDir}/bin/hc_cohort_p21_filter_to_tsv.py" --vcf "${vcf}" ${params.historical_cell_names ? "--historical-donor " + donor : ""} \\
+    python3 -B "helpers/hc_cohort_p21_filter_to_tsv.py" --vcf "${vcf}" ${sampleMap ? "--sample-map " + sampleMap.join(" ") : ""} ${params.historical_cell_names ? "--historical-donor " + donor : ""} \\
         --called-in-min 2 --gq-min 30 --qd-min 6 --dp-min 6 --var-min 3 \\
         --out ./all.tsv --summary ./p21.summary.tsv
-    python3 "${projectDir}/bin/filter_hc_historical_primary_chroms.py" --input all.tsv \\
+    python3 -B "helpers/filter_hc_historical_primary_chroms.py" --input all.tsv \\
         --output ${donor}.hc.normalized.tsv --summary primary.summary.tsv
     """
 }

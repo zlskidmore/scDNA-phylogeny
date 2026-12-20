@@ -75,11 +75,15 @@ def main():
     ap.add_argument('--skip-multi-alt', action='store_true', default=True)
     ap.add_argument('--keep-hom-alt', action='store_true')
     ap.add_argument('--historical-donor')
+    ap.add_argument('--sample-map', nargs='+', default=[], help='sample_id:cell_id pairs')
     args = ap.parse_args()
 
     stats = defaultdict(int)
     retained_rows = []
     samples = []
+    mapping = dict(pair.split(':', 1) for pair in args.sample_map)
+    if len(mapping) != len(args.sample_map) or len(set(mapping.values())) != len(mapping):
+        raise ValueError("Expected one-to-one sample and cell IDs")
 
     with open_text(args.vcf) as f:
         for line in f:
@@ -88,14 +92,17 @@ def main():
             if line.startswith('#CHROM'):
                 header = line.rstrip('\n').split('\t')
                 samples = header[9:]
+                if mapping:
+                    if sorted(samples) != sorted(mapping):
+                        raise ValueError("Joint VCF samples differ from samplesheet")
+                    samples = [mapping[name] for name in samples]
                 continue
             if not line.strip():
                 continue
             stats['records_seen'] += 1
             parts = line.rstrip('\n').split('\t')
-            if len(parts) < 10:
-                stats['malformed'] += 1
-                continue
+            if not samples or len(parts) != 9 + len(samples):
+                raise ValueError("Missing VCF header or malformed genotype columns")
             chrom, pos, _id, ref, alt_field, qual, filt, info, fmt = parts[:9]
             sample_fields = parts[9:]
 
@@ -148,7 +155,7 @@ def main():
 
                 called_in += 1
                 per_site_rows.append([
-                    chrom, pos, ref, alt, clean_cell(sample_name, args.historical_donor), 'hc', 1, gt,
+                    chrom, pos, ref, alt, sample_name if mapping else clean_cell(sample_name, args.historical_donor), 'hc', 1, gt,
                     ref_count, alt_count, dp, gq, qd, qual, filt
                 ])
 
@@ -160,6 +167,8 @@ def main():
             stats['sites_retained'] += 1
             stats['cell_calls_retained'] += len(per_site_rows)
 
+    if not samples:
+        raise ValueError("Missing VCF sample header")
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     with open(args.out, 'w', newline='') as w:
         writer = csv.writer(w, delimiter='\t')
