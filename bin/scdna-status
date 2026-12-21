@@ -1,0 +1,269 @@
+#!/usr/bin/env python3
+"""Read-only snapshot of the latest Nextflow invocation in a launch directory."""
+import argparse
+import csv
+import json
+import re
+import subprocess
+from collections import Counter, defaultdict
+from datetime import datetime, timedelta
+from pathlib import Path
+
+SUBMITTED = re.compile(r'\[LSF\] submitted process (.+?) > jobId: (\d+); workDir: (.+)')
+CACHED = re.compile(r'\[([a-f0-9]+/[a-f0-9]+)\] Cached process > (.+)')
+STEPS = re.compile(rb'(\d+) of (\d+) steps? \([^)]*\) done')
+COLUMNS = ('DONE', 'CACHED', 'RUN', 'PEND', 'FAIL', 'UNKNOWN')
+STATES = {'COMPLETED': 'DONE', 'FAILED': 'FAIL', 'EXIT': 'FAIL',
+          'ABORTED': 'FAIL', 'WAIT': 'PEND', 'PROV': 'PEND'}
+
+
+# FULL process aliases in display order. A leading ? marks a conditional branch.
+# Keep the workflow path: e.g. bulk, annotation and reconstruction all count reads.
+MANIFEST = (
+    ('INPUTS', [
+        ('', '?EXTRACT_BULK_SITES'),
+        ('PREPARE_CALLER:PREPARE_NORMAL_BAM', '?CRAM_TO_BAM'),
+        ('PREPARE_CALLER', 'CONBASE_PREPARE')]),
+    ('GERMLINE', [
+        ('', 'GERMLINE_HAPLOTYPECALLER'),
+        ('GATHER_GERMLINE', 'GERMLINE_CONCAT_VCF'),
+        ('GERMLINE_FILTERING', 'GERMLINE_FILTER_VARIANTS GERMLINE_FILTER_DEPTH '
+                               'GERMLINE_SELECT_HETS GERMLINE_INTERSECT_DBSNP')]),
+    ('CONBASE', [
+        ('BOTH_CONBASE', 'CONBASE_STATS CONBASE_ANALYZE CONBASE_NORMALIZE '
+                         'ALL_HET_MARKERS HET_STATS HET_ANALYZE CONBASE_HET_SITES')]),
+    ('SINGLE-CELL HAPLOTYPECALLER', [
+        ('HC_SELECTION:CELL_GVCFS', '?SC_HAPLOTYPECALLER ?SC_GATHER_GVCFS'),
+        ('HC_SELECTION:JOINT_HC', 'HC_COMBINE HC_GENOTYPE HC_SNPS HC_FILTER HC_PASS '
+                                  'HC_SUBTRACT HC_COMPRESS HC_NORMALIZE HC_CANDIDATE_SITES')]),
+    ('HC BULK COUNTS AND MT9', [
+        ('HC_SELECTION:COUNT_HC_BULK', '?CRAM_TO_BAM'),
+        ('HC_SELECTION:COUNT_HC_BULK:COUNT_SITES', '?COUNT_INTERVALS ?BAM_READCOUNT ?COUNT_TABLES'),
+        ('HC_SELECTION', '?BUILD_HC_MASTER_TABLE ?SELECT_MT9')]),
+    ('HC NORMAL ANNOTATION AND SELECTION', [
+        ('HC_SELECTION:ANNOTATE_HC_NORMAL', '?COUNT_INTERVALS ?BAM_READCOUNT ?ANNOTATE_MT9'),
+        ('HC_SELECTION', '?SELECT_HC4K')]),
+    ('SCAN2', [
+        ('SCAN2_CALLS:RUN_SCAN2:SCAN2_GATK_CALLS', '?SCAN2_GATK_SCATTER ?SCAN2_GATK_GATHER'),
+        ('SCAN2_CALLS:RUN_SCAN2', '?START_SCAN2'),
+        ('SCAN2_CALLS', 'SCAN2_RESCUE SCAN2_SITES')]),
+    ('RECOUNT AND CONSENSUS', [
+        ('RECONSTRUCT:COUNT_SITES', 'COUNT_INTERVALS BAM_READCOUNT COUNT_TABLES'),
+        ('RECONSTRUCT', 'SCAN2_NORMALIZE CONSENSUS_OR ?HISTORICAL_MERGE')]),
+    ('SEQUOIA', [('RECONSTRUCT', 'BUILD_DEPTHS SEQUOIA_TREE')]),
+)
+
+
+def process_name(name):
+    return name.split()[0]
+
+
+def short(name):
+    return name.rsplit(':', 1)[-1]
+
+
+def manifest_rows(info, counts):
+    registered = info['registered']
+    remaining = registered.union(counts)
+    # FULL registers its final process after resolving all checkpoint branches.
+    ready = 'FULL:RECONSTRUCT:SEQUOIA_TREE' in registered
+    if info['full'] or any(n.startswith('FULL:') for n in remaining):
+        for title, groups in MANIFEST:
+            for scope, names in groups:
+                for item in names.split():
+                    name = ':'.join(x for x in ('FULL', scope, item.lstrip('?')) if x)
+                    remaining.discard(name)
+                    idle = 'UNKNOWN'
+                    if name in registered and not info['end']:
+                        idle = 'WAITING'
+                    elif ready and name not in registered and item.startswith('?'):
+                        idle = 'SKIPPED'
+                    yield title, name, idle
+    for name in sorted(remaining):
+        yield 'OTHER' if name.startswith('FULL:') else '', name, 'UNKNOWN'
+
+
+def row_status(row, idle):
+    for key, label in [('RUN', 'RUNNING'), ('PEND', 'PENDING'), ('FAIL', 'FAILED'),
+                       ('UNKNOWN', 'UNKNOWN'), ('DONE', 'COMPLETE'), ('CACHED', 'CACHED')]:
+        if row[key]:
+            return label
+    return idle
+
+
+def read_log(log):
+    jobs, cached = {}, {}
+    info = {'registered': set(), 'full': False,
+            'trace': None, 'run': '?', 'end': None, 'start': None, 'scan': None}
+    with log.open(errors='replace') as stream:
+        for line in stream:
+            if not line.endswith('\n'):
+                continue
+            if not info['start']:
+                info['start'] = line[:15]
+            if 'Starting process > FULL:' in line:
+                info['registered'].add(line.split('Starting process > ', 1)[1].strip())
+            elif ' - $> nextflow ' in line:
+                info['full'] = bool(re.search(r'\s-entry[ =]+FULL(?:\s|$)', line))
+            elif ' - Run name: ' in line:
+                info['run'] = line.split(' - Run name: ')[1].strip()
+            elif 'Workflow started -- trace file: ' in line:
+                info['trace'] = line.split('trace file: ', 1)[1].strip()
+            elif '[LSF] submitted process ' in line:
+                match = SUBMITTED.search(line)
+                if match:
+                    name, job, work = match.groups()
+                    jobs[job] = process_name(name)
+                    if short(jobs[job]) == 'START_SCAN2':
+                        info['scan'] = Path(work) / '.command.log'
+            elif 'Cached process > ' in line:
+                match = CACHED.search(line)
+                if match:
+                    cached[match[1]] = process_name(match[2])
+            elif 'Session aborted' in line or 'Execution aborted' in line or 'ERROR nextflow.cli.Launcher' in line:
+                info['end'] = 'FAILED'
+            elif 'Execution complete -- Goodbye' in line and not info['end']:
+                info['end'] = 'COMPLETED'
+    return info, jobs, cached
+
+
+def read_trace(root, filename, jobs, cached, counts, notes):
+    # Never select an older invocation's trace based on modification time.
+    if not filename:
+        notes.append('No trace recorded for this invocation. Completion counts may be incomplete.')
+        return
+    path = root / filename
+    if not path.exists():
+        path = root / path.name
+    try:
+        with path.open(errors='replace') as stream:
+            rows = csv.DictReader((s for s in stream if s.endswith('\n')), delimiter='\t')
+            if not {'name', 'status', 'native_id', 'hash'}.issubset(rows.fieldnames or []):
+                notes.append('Trace is empty or missing required columns.')
+                return
+            for row in rows:
+                if not row['name'] or not row['status']:
+                    continue
+                state = row['status']
+                if state == 'CACHED':
+                    cached.pop(row['hash'], None)
+                else:
+                    jobs.pop(row['native_id'], None)
+                column = STATES.get(state, state)
+                counts[process_name(row['name'])][column if column in COLUMNS else 'UNKNOWN'] += 1
+    except (OSError, csv.Error) as exc:
+        notes.append('Cannot read trace: {}'.format(exc))
+
+
+def lsf_states(jobs, notes):
+    if not jobs:
+        return {}
+    try:
+        result = subprocess.run(['bjobs', '-noheader', '-o', 'jobid stat'] + sorted(jobs),
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                universal_newlines=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        notes.append('bjobs unavailable or timed out. Outstanding job states are unknown.')
+        return {}
+    states = {}
+    for line in result.stdout.splitlines():
+        fields = line.split()
+        if len(fields) == 2 and fields[0] in jobs:
+            state = STATES.get(fields[1], fields[1])
+            if state in COLUMNS:
+                states[fields[0]] = state
+    if len(states) != len(jobs):
+        notes.append('Some job IDs are missing from LSF or have unrecognized states.')
+    return states
+
+
+def scan_progress(path):
+    # Read backwards so a refresh normally needs only the last block.
+    try:
+        with path.open('rb') as stream:
+            pos = stream.seek(0, 2)
+            overlap = b''
+            while pos:
+                size = min(pos, 65536)
+                pos -= size
+                stream.seek(pos)
+                block = stream.read(size) + overlap
+                matches = STEPS.findall(block)
+                if matches:
+                    done, total = map(int, matches[-1])
+                    if total:
+                        return 'SCAN2   {}/{} steps ({:.1%})'.format(done, total, done / total)
+                    break
+                overlap = block[:128]
+    except OSError:
+        pass
+    return 'SCAN2   Step count unavailable'
+
+
+def elapsed(stamp, end):
+    try:
+        start = datetime.strptime(str(end.year) + '-' + stamp, '%Y-%b-%d %H:%M:%S')
+        if start > end:
+            start = start.replace(year=end.year - 1)
+        return str(timedelta(seconds=int((end - start).total_seconds())))
+    except (TypeError, ValueError):
+        return '?'
+
+
+def report(root):
+    log = root / '.nextflow.log'
+    info, jobs, cached = read_log(log)
+    notes, counts = [], defaultdict(Counter)
+    read_trace(root, info['trace'], jobs, cached, counts, notes)
+    for name in cached.values():
+        counts[name]['CACHED'] += 1
+    states = {} if info['end'] else lsf_states(jobs, notes)
+    for job, name in jobs.items():
+        counts[name][states.get(job, 'UNKNOWN')] += 1
+    total = sum(counts.values(), Counter())
+    now = datetime.now()
+    updated = datetime.fromtimestamp(log.stat().st_mtime)
+    status = info['end'] or ('ACTIVE' if total['RUN'] or total['PEND'] else 'UNKNOWN')
+    if status == 'COMPLETED' and total['FAIL']:
+        status = 'FINISHED WITH FAILURES'
+    sample = root.name
+    try:
+        with (root / 'full.json').open() as stream:
+            sample = json.load(stream).get('donor_id') or sample
+    except (OSError, ValueError, AttributeError):
+        pass
+    end = now if status == 'ACTIVE' else updated
+    print('scDNA-phylogeny   {}   {}   {}'.format(sample, info['run'], status))
+    print('Elapsed {}   Last log {}   Checked {}'.format(
+        elapsed(info['start'], end), updated.strftime('%m-%d %H:%M:%S'), now.strftime('%H:%M:%S')))
+    rows = list(manifest_rows(info, counts))
+    width = max([20] + [len(short(name)) for _, name, _ in rows])
+    fmt = '{:<%d}' % width + ' {:>6}' * (len(COLUMNS) - 1) + ' {:>7}'
+    header = fmt.format('PROCESS', *COLUMNS) + '  STATUS'
+    print('\n' + header)
+    print('-' * len(header))
+    section = ''
+    for title, name, idle in rows:
+        if title != section:
+            print('[{}]'.format(title))
+            section = title
+        row = counts.get(name, Counter())
+        print(fmt.format(short(name), *(row[c] or '-' for c in COLUMNS)),
+              row_status(row, idle), sep='  ')
+    print('-' * len(header))
+    print(fmt.format('TOTAL', *(total[c] for c in COLUMNS)))
+    if info['scan']:
+        print('\n' + scan_progress(info['scan']))
+    for note in notes:
+        print('Note: ' + note)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('directory', nargs='?', type=Path, default=Path.cwd(),
+                        help='Nextflow launch directory (default: current directory)')
+    args = parser.parse_args()
+    try:
+        report(args.directory.resolve())
+    except OSError as exc:
+        parser.exit(1, 'scdna-status: {}\n'.format(exc))

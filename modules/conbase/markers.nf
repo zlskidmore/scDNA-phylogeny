@@ -13,7 +13,7 @@ process ALL_HET_MARKERS {
 
 process CONBASE_HET_SITES {
     tag "$donor"
-    publishDir "${params.outdir}/conbase/het", mode: 'copy'
+    publishDir "${params.outdir}/conbase/het", mode: 'copy', saveAs: { n -> task.ext.curated ? null : n }
     input:
     tuple val(donor), path(tsv)
     output:

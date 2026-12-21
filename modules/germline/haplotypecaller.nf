@@ -1,6 +1,6 @@
 process GERMLINE_HAPLOTYPECALLER {
     tag "${donor_id}:${chromosome}"
-    publishDir "${params.outdir}/germline", mode: 'copy'
+    publishDir "${params.outdir}/germline", mode: 'copy', saveAs: { n -> task.ext.curated ? null : n }
 
     input:
     tuple val(donor_id), path(alignment), path(index)
@@ -13,7 +13,7 @@ process GERMLINE_HAPLOTYPECALLER {
     script:
     prefix = "${donor_id}.${chromosome}.hc"
     """
-    /gatk/gatk --java-options "-Xmx6g" HaplotypeCaller \\
+    /gatk/gatk --java-options "-Xmx${task.ext.hc_heap ?: '6g'}" HaplotypeCaller \\
         -R "${fasta}" -I "${alignment}" -L "${chromosome}" \\
         -O "${prefix}.vcf.gz" --native-pair-hmm-threads ${task.cpus}
     """

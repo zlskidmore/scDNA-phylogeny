@@ -82,7 +82,7 @@ process HC_SUBTRACT {
 }
 
 process HC_COMPRESS {
-    publishDir "${params.outdir}/haplotypecaller", mode: 'copy'
+    publishDir "${params.outdir}/haplotypecaller", mode: 'copy', saveAs: { n -> task.ext.curated ? null : n }
     input:
     path vcf
     output:
@@ -96,7 +96,9 @@ process HC_COMPRESS {
 }
 
 process HC_NORMALIZE {
-    publishDir "${params.outdir}/haplotypecaller", mode: 'copy'
+    publishDir "${params.outdir}/haplotypecaller", mode: 'copy', saveAs: { n ->
+        task.ext.curated && (n.endsWith('.summary.tsv')) ? null : n
+    }
     input:
     val donor
     path vcf

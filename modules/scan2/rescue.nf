@@ -32,7 +32,7 @@ process SCAN2_RESCUE {
 }
 
 process SCAN2_SITES {
-    publishDir "${params.outdir}/scan2", mode: 'copy'
+    publishDir "${params.outdir}/scan2", mode: 'copy', saveAs: { n -> task.ext.curated ? null : n }
     input:
     path rescued
     path(helpers, stageAs: 'helpers/*')
@@ -47,7 +47,9 @@ process SCAN2_SITES {
 }
 
 process SCAN2_NORMALIZE {
-    publishDir "${params.outdir}/scan2", mode: 'copy'
+    publishDir "${params.outdir}/scan2", mode: 'copy', saveAs: { n ->
+        task.ext.curated && (n == 'var_presence.tsv') ? null : n
+    }
     input:
     val donor
     path sites

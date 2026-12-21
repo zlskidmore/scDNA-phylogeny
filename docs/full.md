@@ -16,10 +16,28 @@ Create a private Nextflow parameter JSON outside version control. Use absolute p
 | dbsnp | Common dbSNP VCF.gz and adjacent .tbi |
 | scan2_resources | Directory containing the uncompressed SCAN2 dbSNP VCF and index, Eagle resources and 6 Mb BED described in [downstream.md](downstream.md) |
 | scan2_gatk | Optional. Keep `native` for the historical workflow. See [experimental Nextflow scatter and gather](downstream.md#optional-nextflow-gatk-scatter-and-gather). |
-| scan2_joblimit | Explicit positive child job limit for the nested Snakemake scheduler |
 | hc_annotated or hc4k_sites | Optional when generating MT9. Supply an annotated MT9 TSV or a verified four-column site table to replay HC4K. |
 | bulk_vcf | Matched hard-filtered somatic VCF or VCF.gz. Required unless bulk_sites is supplied. |
 | bulk_sites | Optional checkpoint TSV with CHROM, POS, REF, ALT columns. Takes precedence over bulk_vcf. |
+
+### WashU scheduling
+
+These optional positive integers apply per workflow run. Existing values in
+`full.json` override the defaults. Remove an old override to use the new default.
+
+| Key | Default | Purpose |
+| --- | ---: | --- |
+| `scan2_joblimit` | 100 | Maximum outstanding Snakemake child jobs |
+| `scan2_master_cpus` | 4 | LSF CPUs for the SCAN2 parent |
+| `sc_hc_max_forks` | 25 | Concurrent single-cell HaplotypeCaller tasks across all cells |
+| `sc_hc_cpus` | 2 | LSF CPUs per single-cell HaplotypeCaller task |
+
+At these defaults, single-cell calling can request up to 50 CPU slots at once.
+SCAN2 children can each request multiple slots. Neither limit reserves queue capacity.
+
+The WashU profile requests 20 GB per single-cell call (16 GB Java heap),
+4 GB per germline call (2 CPUs, 3 GB heap), and 4 GB per CRAM conversion
+(8 CPUs). Both callers use the allocated CPU count for native PairHMM threads.
 
 ### Bulk exclusion
 
@@ -62,6 +80,59 @@ nextflow run "$project/main.nf" -entry FULL -profile washu \
 
 Keep the driver alive until the workflow ends. When recovering, check that no previous master or child jobs are using the same paths before using `-resume`. Use fresh trace and report filenames on each restart.
 
+## Monitor a run
+
+From the launch directory, run the following with `project` set to the checkout path.
+
+```bash
+"$project/bin/scdna-status"
+watch -n 60 "$project/bin/scdna-status"
+```
+
+Pass a launch directory as an argument to check another run. This read-only command
+uses Python 3.6+ and the existing `.nextflow.log`, trace and SCAN2 task log. It queries
+LSF once for outstanding job IDs. It writes no files and requires no workflow changes.
+
+Counts cover observed task attempts in the current invocation, including cache hits
+on resume. For `FULL`, the command groups processes by stage and distinguishes
+repeated tasks such as bulk and single-cell read counting. It compares the manifest
+in `bin/scdna-status` with the processes Nextflow registered for this invocation.
+Update the manifest when changing workflow names or adding stages.
+
+- `WAITING` means Nextflow registered the process but no task has been observed.
+- `SKIPPED` means the run omitted an optional process, for example because it used
+  saved GVCFs, SCAN2 objects, or a different caller mode. This requires the final
+  Sequoia registration in the log. Incomplete startup logs can show `UNKNOWN`.
+- `PENDING` and `RUNNING` reflect LSF. `COMPLETE`, `CACHED` and `FAILED` describe
+  observed attempts. More tasks may arrive for a process as inputs become available.
+
+Standalone entries list observed tasks only. SCAN2 steps are reported separately
+and do not predict time remaining.
+`ACTIVE` means LSF reports running or pending jobs. `UNKNOWN` means the available
+records cannot confirm a state. The sample label comes from `full.json` when present,
+otherwise the directory name. Keep one donor per launch directory.
+
+## Published results
+
+`FULL` defaults to `"publish_intermediates": false`. It publishes the following
+products when generated, using the existing filenames.
+
+| Directory | Contents |
+| --- | --- |
+| `germline/` | PASS SNPs with depth ≥6 and tabix index |
+| `conbase/` | Statistics and mutation tables for both marker sets, normalized calls |
+| `haplotypecaller/` | Normalized calls, master table, MT9 and HC4K sites |
+| `scan2/` | Per-cell objects, sample list, rescued mutations and normalized calls |
+| `consensus/` | OR calls, missed calls and summary metrics |
+| `sequoia/` | Bulk exclusion sites, total and variant depth matrices, phylogeny results |
+
+Use `--publish_intermediates` or set `"publish_intermediates": true` in the JSON
+to restore the previous output set, including converted BAMs, per-cell GVCFs,
+per-cell counts and any requested historical presence matrices. Other entry
+points retain their usual outputs. This option only controls copies to the
+output directory. Keep `work/` and `.nextflow/` for resume. Switching the flag
+off does not delete files published earlier.
+
 ## Dependencies and validation
 
 1. Germline GATK runs on 24 chromosomes. Independent single-cell HaplotypeCaller tasks feed joint calling and subtraction against the unfiltered normal VCF.
@@ -71,3 +142,14 @@ Keep the driver alive until the workflow ends. When recovering, check that no pr
 5. The depth branch independently constructs paired NR/NV matrices, removes common bulk sites, checks row and column identity, and invokes Sequoia and MPBoot. Inspect the assigned mutation table, Newick tree and PDFs under sequoia/phylogeny.
 
 A complete execution is still subject to biological comparison. Check sample identities, caller site and genotype records, matrix axes, excluded sites, tree topology and branch assignments. Record bootstrap label differences separately. A successful preview or synthetic test alone does not establish agreement.
+
+### Single-cell HaplotypeCaller
+
+By default, `--sc_hc_mode scatter` calls chr1–22, chrX and chrY separately for each cell.
+Each contiguous group of remaining sequences in the reference dictionary gets one
+additional task. As soon as a cell's tasks finish, GatherVcfs combines them in dictionary
+order. The `HAPLOTYPECALLER` entry point and verbose `FULL` runs publish the final GVCF and index under `haplotypecaller/gvcf/`.
+
+Use `--sc_hc_mode whole` for the original whole-genome call per cell.
+Providing `--gvcf_dir` bypasses both modes. For validation, use separate output
+directories and compare GVCF records and downstream calls against whole-genome results.

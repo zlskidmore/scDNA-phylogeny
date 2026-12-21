@@ -1,6 +1,8 @@
 process CONBASE_ANALYZE {
     tag "${donor_id}"
-    publishDir "${params.outdir}/conbase/${task.ext.folder ?: 'calls'}", mode: 'copy', saveAs: { name -> file(name).name }
+    publishDir "${params.outdir}/conbase/${task.ext.folder ?: 'calls'}", mode: 'copy', saveAs: { n ->
+        task.ext.curated && (!n.endsWith('.tsv')) ? null : file(n).name
+    }
 
     input:
     tuple val(donor_id), path('stats.json')

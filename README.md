@@ -26,6 +26,7 @@ nextflow run "$project/main.nf" -profile washu -entry FULL \
 | --- | --- |
 | Workflow steps, inputs and outputs | [GitHub wiki](https://github.com/zlskidmore/scDNA-phylogeny/wiki) |
 | Run the full workflow | [WashU setup](docs/full.md) · [Example samplesheet](docs/samplesheet.example.csv) |
+| Monitor a run | [Read-only status command](docs/full.md#monitor-a-run) |
 | Resume a run or reuse saved calls | [Restart and recovery](docs/recovery.md) |
 | Run individual stages | [Germline and Conbase](docs/upstream.md) · [Single-cell calling, consensus and Sequoia](docs/downstream.md) |
 | Validation status | [Historical comparisons and limitations](docs/downstream.md#validation-boundary) |
