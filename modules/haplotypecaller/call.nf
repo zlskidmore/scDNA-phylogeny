@@ -1,19 +1,23 @@
 process SC_HAPLOTYPECALLER {
-    tag "${meta.donor_id}:${meta.cell_id}"
-    publishDir "${params.outdir}/haplotypecaller/gvcf", mode: 'copy'
+    tag "${meta.donor_id}:${meta.cell_id}:${region.number}"
+    publishDir "${params.outdir}/haplotypecaller/gvcf", mode: 'copy', pattern: '*.hc.g.vcf.gz*'
     input:
-    tuple val(meta), path(bam), path(bai)
+    tuple val(meta), path(bam), path(bai), val(region)
     tuple path(fasta), path(fai), path(dict)
     path(helpers, stageAs: 'helpers/*')
 
     output:
-    tuple val(meta), path("${meta.cell_id}.hc.g.vcf.gz"), path("${meta.cell_id}.hc.g.vcf.gz.tbi"), emit: gvcf
+    tuple val(meta), val(region.number), path("${outputName}"), path("${outputName}.tbi"), emit: gvcf
     script:
+    outputName = region.bed ? "part.${region.number}.g.vcf.gz" : "${meta.cell_id}.hc.g.vcf.gz"
+    def intervals = region.bed ? '-L region.bed' : ''
+    def writeBed = region.bed ? "cat > region.bed <<'BED'\n${region.bed.join('\n')}\nBED" : ''
     """
+    ${writeBed}
     java -Xms4g -Xmx24g -jar /gatk/gatk-package-4.6.1.0-local.jar HaplotypeCaller \\
-        -R "${fasta}" -I "${bam}" -O "${meta.cell_id}.hc.g.vcf.gz" -ERC GVCF --minimum-mapping-quality 20
-    java -Xms1g -Xmx4g -jar /gatk/gatk-package-4.6.1.0-local.jar IndexFeatureFile -I "${meta.cell_id}.hc.g.vcf.gz"
-    test -s "${meta.cell_id}.hc.g.vcf.gz.tbi"
-    bash "helpers/check_gvcf.sh" "${meta.cell_id}.hc.g.vcf.gz" "${meta.sample_id}"
+        -R "${fasta}" -I "${bam}" -O "${outputName}" -ERC GVCF --minimum-mapping-quality 20 ${intervals}
+    java -Xms1g -Xmx4g -jar /gatk/gatk-package-4.6.1.0-local.jar IndexFeatureFile -I "${outputName}"
+    test -s "${outputName}.tbi"
+    bash "helpers/check_gvcf.sh" "${outputName}" "${meta.sample_id}"
     """
 }

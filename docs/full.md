@@ -71,3 +71,14 @@ Keep the driver alive until the workflow ends. When recovering, check that no pr
 5. The depth branch independently constructs paired NR/NV matrices, removes common bulk sites, checks row and column identity, and invokes Sequoia and MPBoot. Inspect the assigned mutation table, Newick tree and PDFs under sequoia/phylogeny.
 
 A complete execution is still subject to biological comparison. Check sample identities, caller site and genotype records, matrix axes, excluded sites, tree topology and branch assignments. Record bootstrap label differences separately. A successful preview or synthetic test alone does not establish agreement.
+
+### Single-cell HaplotypeCaller
+
+By default, `--sc_hc_mode scatter` calls chr1–22, chrX and chrY separately for each cell.
+Each contiguous group of remaining sequences in the reference dictionary gets one
+additional task. As soon as a cell's tasks finish, GatherVcfs combines them in dictionary
+order. Only the final GVCF and index are published under `haplotypecaller/gvcf/`.
+
+Use `--sc_hc_mode whole` for the original whole-genome call per cell.
+Providing `--gvcf_dir` bypasses both modes. For validation, use separate output
+directories and compare GVCF records and downstream calls against whole-genome results.
