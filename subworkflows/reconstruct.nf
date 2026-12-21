@@ -24,7 +24,7 @@ workflow RECONSTRUCT {
         .mix(conbaseSites.map { tuple('conbase', it) },
              scanSites.map { tuple('scan2', it) })
     COUNT_SITES(requests, cells, tuple(ref[0],ref[1]))
-    paired = requests.join(COUNT_SITES.out.counts, failOnMismatch: true, failOnDuplicate: true)
+    paired = COUNT_SITES.out.paired
     cb = paired.filter { it[0] == 'conbase' }.map { label, sites, counts -> tuple(sites, counts) }
     hc = paired.filter { it[0] == 'hc4k' }.map { label, sites, counts -> tuple(sites, counts) }
     sc = paired.filter { it[0] == 'scan2' }.map { label, sites, counts -> tuple(sites, counts) }
