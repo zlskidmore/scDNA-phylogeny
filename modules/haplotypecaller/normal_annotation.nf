@@ -1,6 +1,6 @@
 process HC_NORMAL_ANNOTATION {
     tag "$donor"
-    publishDir "${params.outdir}/haplotypecaller/master_table", mode: 'copy'
+    publishDir "${params.outdir}/haplotypecaller/master_table", mode: 'copy', saveAs: { n -> task.ext.curated ? null : n }
 
     input:
     val donor

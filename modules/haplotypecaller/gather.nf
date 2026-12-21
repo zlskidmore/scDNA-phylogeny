@@ -1,6 +1,6 @@
 process SC_GATHER_GVCFS {
     tag "${meta.donor_id}:${meta.cell_id}"
-    publishDir "${params.outdir}/haplotypecaller/gvcf", mode: 'copy'
+    publishDir "${params.outdir}/haplotypecaller/gvcf", mode: 'copy', saveAs: { n -> task.ext.curated ? null : n }
 
     input:
     tuple val(meta), path(parts), path(indexes)

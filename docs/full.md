@@ -80,6 +80,27 @@ nextflow run "$project/main.nf" -entry FULL -profile washu \
 
 Keep the driver alive until the workflow ends. When recovering, check that no previous master or child jobs are using the same paths before using `-resume`. Use fresh trace and report filenames on each restart.
 
+## Published results
+
+`FULL` defaults to `"publish_intermediates": false`. It publishes the following
+products when generated, using the existing filenames.
+
+| Directory | Contents |
+| --- | --- |
+| `germline/` | PASS SNPs with depth ≥6 and tabix index |
+| `conbase/` | Statistics and mutation tables for both marker sets, normalized calls |
+| `haplotypecaller/` | Normalized calls, master table, MT9 and HC4K sites |
+| `scan2/` | Per-cell objects, sample list, rescued mutations and normalized calls |
+| `consensus/` | OR calls, missed calls and summary metrics |
+| `sequoia/` | Bulk exclusion sites, total and variant depth matrices, phylogeny results |
+
+Use `--publish_intermediates` or set `"publish_intermediates": true` in the JSON
+to restore the previous output set, including converted BAMs, per-cell GVCFs,
+per-cell counts and any requested historical presence matrices. Other entry
+points retain their usual outputs. This option only controls copies to the
+output directory. Keep `work/` and `.nextflow/` for resume. Switching the flag
+off does not delete files published earlier.
+
 ## Dependencies and validation
 
 1. Germline GATK runs on 24 chromosomes. Independent single-cell HaplotypeCaller tasks feed joint calling and subtraction against the unfiltered normal VCF.
@@ -95,7 +116,7 @@ A complete execution is still subject to biological comparison. Check sample ide
 By default, `--sc_hc_mode scatter` calls chr1–22, chrX and chrY separately for each cell.
 Each contiguous group of remaining sequences in the reference dictionary gets one
 additional task. As soon as a cell's tasks finish, GatherVcfs combines them in dictionary
-order. Only the final GVCF and index are published under `haplotypecaller/gvcf/`.
+order. The `HAPLOTYPECALLER` entry point and verbose `FULL` runs publish the final GVCF and index under `haplotypecaller/gvcf/`.
 
 Use `--sc_hc_mode whole` for the original whole-genome call per cell.
 Providing `--gvcf_dir` bypasses both modes. For validation, use separate output

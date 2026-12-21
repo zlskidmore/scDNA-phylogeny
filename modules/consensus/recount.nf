@@ -30,7 +30,7 @@ process BAM_READCOUNT {
 
 process COUNT_TABLES {
     tag "$label"
-    publishDir "${params.outdir}/counts", mode: 'copy'
+    publishDir "${params.outdir}/counts", mode: 'copy', saveAs: { n -> task.ext.curated ? null : n }
     input:
     tuple val(label), path(bed), path(positions), path(brcs, stageAs: 'raw/*')
     path(helpers, stageAs: 'helpers/*')

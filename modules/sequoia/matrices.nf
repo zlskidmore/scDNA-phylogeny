@@ -1,6 +1,8 @@
 process BUILD_DEPTHS {
     tag "$donor"
-    publishDir "${params.outdir}/sequoia", mode: 'copy'
+    publishDir "${params.outdir}/sequoia", mode: 'copy', saveAs: { n ->
+        task.ext.curated && (n == 'dimensions.txt') ? null : n
+    }
 
     input:
     val donor

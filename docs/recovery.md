@@ -24,10 +24,10 @@ Use either or both options with FULL. Only reuse checkpoints from the same donor
 
 | Option | Directory contents | Expected next task |
 | --- | --- | --- |
-| `--gvcf_dir` | One `<cell_id>.hc.g.vcf.gz` and adjacent `.tbi` per cell, normally under `haplotypecaller/gvcf` | HC_COMBINE |
+| `--gvcf_dir` | One `<cell_id>.hc.g.vcf.gz` and adjacent `.tbi` per cell, published under `haplotypecaller/gvcf` by `HAPLOTYPECALLER` or `FULL --publish_intermediates` | HC_COMBINE |
 | `--scan2_objects` | One `<sample_id>/scan2_object.rda` per cell under the completed analysis's `call_mutations` directory | SCAN2_RESCUE |
 
-GVCF files and indexes must be nonempty. Joint calling checks each embedded sample name against the samplesheet. The SCAN2 object lookup checks the expected paths and sizes. This cannot verify the biological provenance of an R object. Successful raw SCAN2 runs publish `scan2/object_names.txt` and `scan2/scan2_objects.path`. The latter contains the directory to pass as `--scan2_objects`. It depends on the original work directory remaining available.
+GVCF files and indexes must be nonempty. Joint calling checks each embedded sample name against the samplesheet. The SCAN2 object lookup checks the expected paths and sizes. This cannot verify the biological provenance of an R object. For raw SCAN2 results use `scan2/object_names.txt` and point `--scan2_objects` at the published `scan2/analysis/call_mutations/` directory. Standalone and verbose runs also publish `scan2/scan2_objects.path`, which points into the original work directory.
 
 ## If native SCAN2 failed midway
 

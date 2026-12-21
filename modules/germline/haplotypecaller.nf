@@ -1,6 +1,6 @@
 process GERMLINE_HAPLOTYPECALLER {
     tag "${donor_id}:${chromosome}"
-    publishDir "${params.outdir}/germline", mode: 'copy'
+    publishDir "${params.outdir}/germline", mode: 'copy', saveAs: { n -> task.ext.curated ? null : n }
 
     input:
     tuple val(donor_id), path(alignment), path(index)

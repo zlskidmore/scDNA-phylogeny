@@ -1,7 +1,7 @@
 process SCAN2_GATK_GATHER {
     tag "MQ${mq}"
     container params.scan2_image
-    publishDir "${params.outdir}/scan2/${params.scan2_chunk != null ? 'validation/chunk' + params.scan2_chunk : 'gatk'}", mode: 'copy'
+    publishDir "${params.outdir}/scan2/${params.scan2_chunk != null ? 'validation/chunk' + params.scan2_chunk : 'gatk'}", mode: 'copy', saveAs: { n -> task.ext.curated ? null : n }
 
     input:
     tuple val(mq), path(vcfs), path(indexes)

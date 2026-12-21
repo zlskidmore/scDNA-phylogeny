@@ -1,6 +1,6 @@
 process GERMLINE_SELECT_HETS {
     tag "${donor_id}"
-    publishDir "${params.outdir}/germline", mode: 'copy'
+    publishDir "${params.outdir}/germline", mode: 'copy', saveAs: { n -> task.ext.curated ? null : n }
 
     input:
     tuple val(donor_id), path(vcf), path(tbi)
