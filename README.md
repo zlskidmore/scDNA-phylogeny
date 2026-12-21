@@ -1,6 +1,6 @@
 # scDNA-phylogeny
 
-A Nextflow DSL2 workflow for reconstructing a donor’s cell lineage tree from single-cell DNA sequencing. Version 1 runs on WashU LSF using Docker containers.
+A Nextflow DSL2 workflow for reconstructing a donor’s cell lineage tree from single-cell DNA sequencing. The workflow runs on WashU LSF using Docker containers.
 
 [**Workflow overview and diagram →**](https://github.com/zlskidmore/scDNA-phylogeny/wiki)
 
@@ -17,8 +17,10 @@ Run from a separate shared directory for each donor. Specify `-entry FULL` expli
 
 ```bash
 nextflow run "$project/main.nf" -profile washu -entry FULL \
-    -params-file full.json -with-trace -with-report
+    -params-file full.json -ansi-log false -with-trace -with-report
 ```
+
+To monitor progress, run `python3 "$project/bin/scdna-status"` in the launch directory from a second terminal. See the [restart guide](docs/recovery.md) before resuming a failed run.
 
 ## Documentation
 
