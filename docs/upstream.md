@@ -32,7 +32,7 @@ nextflow run "$project/main.nf" -entry GERMLINE -profile washu -with-trace \
     --fasta "$root/reference.fa" --chromosomes chr22 --outdir check
 ```
 
-Place `example.cram.crai`, `reference.fa.fai` and `reference.dict` alongside their respective inputs. Use an uncompressed FASTA. Nextflow reuses the sample and reference tuples across chromosome tasks. Each task stages all five files and runs GATK 4.3.0.0 with four PairHMM threads and a 6 GB Java heap on WashU. LSF requests four cores and 8 GB per task.
+Place `example.cram.crai`, `reference.fa.fai` and `reference.dict` alongside their respective inputs. Use an uncompressed FASTA. Nextflow reuses the sample and reference tuples across chromosome tasks. Each task stages all five files and runs GATK 4.3.0.0 with two PairHMM threads and a 3 GB Java heap on WashU. LSF initially requests two cores and 4 GB per task. Before calling, `GERMLINE` and `FULL` check that every normal read group has exactly one SM field matching `normal_sample` (default `<donor_id>_normal`).
 
 Use `--chromosomes chr21,chr22` for two tasks. **Omitting the flag submits all 24 chromosomes** (chr1 through chr22, chrX and chrY). Use a fresh output directory for each subset. Each task publishes a VCF and tabix index under `check/germline/`, for example `example.chr22.hc.vcf.gz` and `example.chr22.hc.vcf.gz.tbi`. Full runs automatically concatenate the 24 VCFs in genomic order and run the germline filtering subworkflow. For a full run, replace `--chromosomes chr22` with `--dbsnp "$root/common_all_20180418.vcf.gz"`. Subsets stop after calling and need no dbSNP input.
 

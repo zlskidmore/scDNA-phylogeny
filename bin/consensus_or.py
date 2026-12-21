@@ -49,7 +49,7 @@ def main():
     truth_calls = scan2_calls | hc_calls | conbase_calls
 
     with open(args.out_consensus, "w", newline="") as w:
-        ww = csv.writer(w, delimiter="\t")
+        ww = csv.writer(w, delimiter="\t", lineterminator="\n")
         ww.writerow(
             [
                 "CHROM",
@@ -86,14 +86,14 @@ def main():
     total = len(truth_calls)
 
     with open(args.out_missed, "w", newline="") as w:
-        ww = csv.writer(w, delimiter="\t")
+        ww = csv.writer(w, delimiter="\t", lineterminator="\n")
         ww.writerow(["caller", "missed_count", "missed_fraction"])
         for c in ["conbase", "scan2", "hc"]:
             frac = (missed[c] / total) if total else 0.0
             ww.writerow([c, missed[c], f"{frac:.4f}"])
 
     with open(args.out_summary, "w", newline="") as w:
-        ww = csv.writer(w, delimiter="\t")
+        ww = csv.writer(w, delimiter="\t", lineterminator="\n")
         ww.writerow(["metric", "value"])
         ww.writerow(["truth_call_count", total])
         ww.writerow(["conbase_call_count", len(conbase_calls)])

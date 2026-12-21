@@ -42,7 +42,7 @@ def main():
         if len(set(fields)) != len(fields) or ":DP" in fields:
             raise ValueError("Duplicate or unnamed Conbase columns")
 
-        writer = csv.writer(w, delimiter="\t")
+        writer = csv.writer(w, delimiter="\t", lineterminator="\n")
         writer.writerow(["CHROM", "POS", "REF", "ALT", "CELL", "CALLER", "PASS", "STATE", "DEPTH"])
 
         for row in reader:

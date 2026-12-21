@@ -23,6 +23,8 @@
 /params*.json
 /params*.yml
 /params*.yaml
+full.json
+full.csv
 /samplesheet*.csv
 /samplesheet*.tsv
 

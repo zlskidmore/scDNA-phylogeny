@@ -13,13 +13,13 @@ Keep the run directory and Nextflow cache for restart. Use the same entry point 
 
 ## Historical checkpoint replay
 
-- `REPLAY_CALLERS` requires `donor_id`, `conbase_json`, `subtracted_vcf`, `rescued_muts` and `scan2_counts`. It regenerates normalized calls and OR consensus. For historical HC names with cohort prefixes, enable `historical_cell_names`. Leave this off for exact cell IDs.
+- `REPLAY_CALLERS` requires `donor_id`, `conbase_json`, `subtracted_vcf`, `rescued_muts` and `scan2_counts`. It regenerates normalized calls and OR consensus. If VCF sample names differ from cell IDs, provide `--samplesheet` with donor_id, cell_id and sample_id. Replay only reads the identifiers. Without a sheet, the VCF names must match the Conbase and SCAN2 cells, allowing historical name normalization when `historical_cell_names` is enabled. Ambiguous or inconsistent cell sets stop replay.
 - `CONSENSUS` alone accepts `conbase_calls`, `hc_calls` and `scan2_calls` as normalized long TSVs plus `donor_id`. Check that the same cell namespace and genome build are used. Each distinct passing CHROM/POS/REF/ALT/CELL tuple contributes once.
 - `CHECKPOINTS` runs both `REPLAY_CALLERS` and `SEQUOIA`. Include the inputs for both workflows. Neither the OR table nor the wide presence table is an input to phylogeny.
 
 ## Single-cell HaplotypeCaller
 
-`HAPLOTYPECALLER` takes `donor_id`, `samplesheet` and `fasta` with its adjacent FAI and dictionary. A reduced sheet supports a one-cell test. GATK 4.6.1.0 writes one GVCF and TBI per cell under `haplotypecaller/gvcf/`. The GVCF sample must equal the alignment sample_id, which defaults to cell_id. The WashU profile uses local scratch, four cores, 32 GB and 48 hours per task.
+`HAPLOTYPECALLER` takes `donor_id`, `samplesheet` and `fasta` with its adjacent FAI and dictionary. A reduced sheet supports a one-cell test. GATK 4.6.1.0 writes one GVCF and TBI per cell under `haplotypecaller/gvcf/`. The GVCF sample must equal the alignment sample_id, which defaults to cell_id. On WashU, scatter tasks start with two CPUs, 20 GB and a 16 GB heap. Whole-genome tasks start with four CPUs, 32 GB and a 24 GB heap using GATK’s default PairHMM threading. Both modes use local scratch and a 48-hour limit. See [recovery](recovery.md) for memory retries.
 
 Supply the original unfiltered `normal_vcf` to continue through joint genotyping for at least two cells. To reuse indexed GVCFs, use `HC_JOINT` with `gvcf_dir`, `samplesheet` (or `cell_names` with one ID per line when alignment and cell IDs agree), `donor_id`, `normal_vcf` and `fasta`. Each filename must be `<cell_id>.hc.g.vcf.gz`. This route checks the embedded sample ID before combining.
 

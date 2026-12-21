@@ -24,7 +24,7 @@ def scanExecution() {
     if (!mounts || !(mounts ==~ /[A-Za-z0-9_ .:\/-]+/) || System.getenv('LSF_DOCKER_NETWORK') != 'host' || System.getenv('LSF_DOCKER_IPC') != 'host') {
         error 'SCAN2 master requires WashU shared mounts and host network and IPC settings'
     }
-    return [mode: 'lsf', limit: params.scan2_joblimit, mounts: mounts]
+    return [mode: 'lsf']
 }
 
 def scanCohort(metadata, bams, indexes) {

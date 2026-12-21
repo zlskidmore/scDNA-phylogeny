@@ -28,13 +28,16 @@ def read_matrix(path):
         if missing:
             raise SystemExit(f"ERROR: missing {','.join(missing)} in {path}")
         sample_cols = [field for field in reader.fieldnames if field not in META]
+        names = [normalize_sample(col) for col in sample_cols]
+        if not names or len(set(names)) != len(names) or not all(names):
+            raise SystemExit(f"ERROR: missing or colliding historical cell IDs in {path}: {names}")
         rows = []
         for row in reader:
-            out = {normalize_sample(col): row[col] for col in sample_cols}
+            out = {name: row[col] for name, col in zip(names, sample_cols)}
             for field in META:
                 out[field] = row[field]
             rows.append(out)
-        return rows
+        return rows, names
 
 
 def present_calls(rows, sample_cols):
@@ -85,8 +88,7 @@ def main():
     sample_order = None
     input_summaries = []
     for label, path in inputs:
-        rows = read_matrix(path)
-        sample_cols = [c for c in rows[0].keys() if c not in META] if rows else []
+        rows, sample_cols = read_matrix(path)
         if sample_order is None:
             sample_order = sample_cols
         elif sample_cols != sample_order:
@@ -111,8 +113,7 @@ def main():
 
     ref_stats = None
     if args.reference_merged:
-        ref_rows = read_matrix(args.reference_merged)
-        ref_sample_cols = [c for c in ref_rows[0].keys() if c not in META] if ref_rows else []
+        ref_rows, ref_sample_cols = read_matrix(args.reference_merged)
         ref_calls, ref_sites, ref_values = present_calls(ref_rows, ref_sample_cols)
         ref_stats = {
             "path": args.reference_merged,

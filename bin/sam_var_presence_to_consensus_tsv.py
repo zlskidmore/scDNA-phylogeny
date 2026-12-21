@@ -43,6 +43,9 @@ def main():
             raise SystemExit(f"ERROR: missing required columns: {','.join(missing)}")
 
         sample_cols = [c for c in reader.fieldnames if c not in required]
+        cells = [normalize_cell_name(c) if args.historical_cell_names else c for c in sample_cols]
+        if len(set(cells)) != len(cells):
+            raise SystemExit("ERROR: duplicate cell identities after SCAN2 name normalization")
         if not sample_cols:
             raise SystemExit("ERROR: no sample columns found")
 
