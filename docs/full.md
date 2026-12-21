@@ -80,6 +80,38 @@ nextflow run "$project/main.nf" -entry FULL -profile washu \
 
 Keep the driver alive until the workflow ends. When recovering, check that no previous master or child jobs are using the same paths before using `-resume`. Use fresh trace and report filenames on each restart.
 
+## Monitor a run
+
+From the launch directory, run the following with `project` set to the checkout path.
+
+```bash
+"$project/bin/scdna-status"
+watch -n 60 "$project/bin/scdna-status"
+```
+
+Pass a launch directory as an argument to check another run. This read-only command
+uses Python 3.6+ and the existing `.nextflow.log`, trace and SCAN2 task log. It queries
+LSF once for outstanding job IDs. It writes no files and requires no workflow changes.
+
+Counts cover observed task attempts in the current invocation, including cache hits
+on resume. For `FULL`, the command groups processes by stage and distinguishes
+repeated tasks such as bulk and single-cell read counting. It compares the manifest
+in `bin/scdna-status` with the processes Nextflow registered for this invocation.
+Update the manifest when changing workflow names or adding stages.
+
+- `WAITING` means Nextflow registered the process but no task has been observed.
+- `SKIPPED` means the run omitted an optional process, for example because it used
+  saved GVCFs, SCAN2 objects, or a different caller mode. This requires the final
+  Sequoia registration in the log. Incomplete startup logs can show `UNKNOWN`.
+- `PENDING` and `RUNNING` reflect LSF. `COMPLETE`, `CACHED` and `FAILED` describe
+  observed attempts. More tasks may arrive for a process as inputs become available.
+
+Standalone entries list observed tasks only. SCAN2 steps are reported separately
+and do not predict time remaining.
+`ACTIVE` means LSF reports running or pending jobs. `UNKNOWN` means the available
+records cannot confirm a state. The sample label comes from `full.json` when present,
+otherwise the directory name. Keep one donor per launch directory.
+
 ## Published results
 
 `FULL` defaults to `"publish_intermediates": false`. It publishes the following
