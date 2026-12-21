@@ -25,6 +25,16 @@ tasks verify the normal chromosome set and the cell IDs of gathered GVCFs agains
 the expected inputs. A missing result fails the check before concatenation or
 joint calling. To investigate, check the original shard error in `.nextflow.log`.
 
+Before releasing count tables to downstream steps, the local `CHECK_RECOUNT` task
+checks for one read-count group and one table directory per requested label, with
+one result per expected cell in each group. For HC bulk counts the expected IDs
+are `tumor` and `normal`. For single-cell counts use the samplesheet’s `cell_id` values.
+
+If a recount fails, the joins tolerate unmatched inputs while Nextflow shuts down.
+This lets an active SCAN2 master finish under `finish`. The run still fails. Check
+`.nextflow.log` for the first failed task and correct any missing or duplicate
+labels or cell IDs before resuming.
+
 ## Resume a failed run
 
 1. Identify the run with `nextflow log` from the original launch directory. Check its trace, driver log and failing task's `.command.err`.
