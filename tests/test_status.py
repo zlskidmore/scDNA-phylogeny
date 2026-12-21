@@ -46,7 +46,7 @@ class StatusTest(unittest.TestCase):
         out = self.snapshot()
         self.assertIn('DEMO   test   ACTIVE', out)
         self.assertIn('SCAN2   6/10 steps (60.0%)', out)
-        self.assertRegex(out, r'TOTAL\s+1\s+2\s+1\s+1\s+0\s+0')
+        self.assertRegex(out, r'TOTAL\s+1\s+2\s+1\s+1\s+0\s+0\s+0')
 
     def register(self, *paths):
         with self.log.open('a') as stream:
@@ -93,7 +93,7 @@ class StatusTest(unittest.TestCase):
             stream.write('ab/123\t11\tCALL\tFAIL')
         out = self.snapshot()
         self.assertIn('bjobs unavailable', out)
-        self.assertRegex(out, r'TOTAL\s+1\s+2\s+0\s+0\s+0\s+2')
+        self.assertRegex(out, r'TOTAL\s+1\s+2\s+0\s+0\s+0\s+0\s+2')
 
     def test_failed_run(self):
         with self.trace.open('a') as stream:
@@ -103,7 +103,43 @@ class StatusTest(unittest.TestCase):
         out = self.snapshot()
         self.assertIn('FAILED', out)
         self.assertNotIn('bjobs unavailable', out)
-        self.assertRegex(out, r'TOTAL\s+1\s+2\s+0\s+0\s+1\s+1')
+        self.assertRegex(out, r'TOTAL\s+1\s+2\s+0\s+0\s+0\s+1\s+1')
+
+    def retry(self):
+        with self.log.open('a') as stream:
+            stream.write('[ab/123] NOTE: Process `FULL:STEP:CALL (x)` terminated with an error exit status (1) -- Execution is retried (1)\n')
+        with self.trace.open('a') as stream:
+            stream.write('ab/123\t11\tFULL:STEP:CALL (x)\tFAILED\n')
+
+    def test_successful_retry(self):
+        self.retry()
+        with self.trace.open('a') as stream:
+            stream.write('dd/321\t14\tFULL:STEP:CALL (x)\tCOMPLETED\n')
+            stream.write('ee/432\t12\tFULL:START_SCAN2 (x)\tCOMPLETED\n')
+        with self.log.open('a') as stream:
+            stream.write(' - > Execution complete -- Goodbye\n')
+        out = self.snapshot()
+        self.assertIn('COMPLETED WITH RETRIES', out)
+        self.assertNotIn('FAILED', out)
+        self.assertRegex(out, r'TOTAL\s+3\s+2\s+0\s+0\s+1\s+0\s+0')
+
+    def test_unrelated_success_cannot_hide_terminal_failure(self):
+        self.retry()
+        with self.trace.open('a') as stream:
+            stream.write('de/222\t14\tFULL:STEP:CALL (x)\tFAILED\n')
+            stream.write('ee/333\t15\tFULL:STEP:CALL (y)\tCOMPLETED\n')
+        with self.log.open('a') as stream:
+            stream.write('Execution cancelled -- Finishing pending tasks before exit\n')
+        bjobs = self.root / 'bjobs'
+        bjobs.write_text('#!/bin/sh\necho "12 RUN"\n')
+        bjobs.chmod(0o755)
+        out = self.snapshot()
+        self.assertIn('FINISHING AFTER FAILURE', out)
+        self.assertRegex(out, r'START_SCAN2 .*RUNNING')
+        self.assertRegex(out, r'TOTAL\s+2\s+2\s+1\s+0\s+1\s+1\s+0')
+        with self.log.open('a') as stream:
+            stream.write(' - > Execution complete -- Goodbye\n')
+        self.assertIn('DEMO   test   FAILED', self.snapshot())
 
     def test_missing_trace(self):
         self.trace.unlink()
@@ -116,7 +152,7 @@ class StatusTest(unittest.TestCase):
             stream.write(' - > Execution complete -- Goodbye\n')
         out = self.snapshot()
         self.assertIn('COMPLETED', out)
-        self.assertRegex(out, r'TOTAL\s+3\s+2\s+0\s+0\s+0\s+0')
+        self.assertRegex(out, r'TOTAL\s+3\s+2\s+0\s+0\s+0\s+0\s+0')
 
 
 if __name__ == '__main__':

@@ -106,6 +106,12 @@ Update the manifest when changing workflow names or adding stages.
   Sequoia registration in the log. Incomplete startup logs can show `UNKNOWN`.
 - `PENDING` and `RUNNING` reflect LSF. `COMPLETE`, `CACHED` and `FAILED` describe
   observed attempts. More tasks may arrive for a process as inputs become available.
+- `RETRY` counts failed attempts that Nextflow explicitly retried. A successful
+  run with retries shows `COMPLETED WITH RETRIES`. A separate failed shard or
+  an exhausted retry still counts under `FAIL`.
+- `FINISHING AFTER FAILURE` means the run failed and Nextflow is waiting for
+  active tasks. Wait for them to finish before restarting. The final status is
+  `FAILED` even if a long-running task completes successfully.
 
 Standalone entries list observed tasks only. SCAN2 steps are reported separately
 and do not predict time remaining.

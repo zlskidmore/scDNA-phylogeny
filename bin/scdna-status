@@ -11,8 +11,9 @@ from pathlib import Path
 
 SUBMITTED = re.compile(r'\[LSF\] submitted process (.+?) > jobId: (\d+); workDir: (.+)')
 CACHED = re.compile(r'\[([a-f0-9]+/[a-f0-9]+)\] Cached process > (.+)')
+RETRY = re.compile(r'\[([a-f0-9]+/[a-f0-9]+)\].*?Process `([^`]+)`.*?Execution is retried')
 STEPS = re.compile(rb'(\d+) of (\d+) steps? \([^)]*\) done')
-COLUMNS = ('DONE', 'CACHED', 'RUN', 'PEND', 'FAIL', 'UNKNOWN')
+COLUMNS = ('DONE', 'CACHED', 'RUN', 'PEND', 'RETRY', 'FAIL', 'UNKNOWN')
 STATES = {'COMPLETED': 'DONE', 'FAILED': 'FAIL', 'EXIT': 'FAIL',
           'ABORTED': 'FAIL', 'WAIT': 'PEND', 'PROV': 'PEND'}
 
@@ -26,14 +27,14 @@ MANIFEST = (
         ('PREPARE_CALLER', 'CONBASE_PREPARE')]),
     ('GERMLINE', [
         ('', 'GERMLINE_HAPLOTYPECALLER'),
-        ('GATHER_GERMLINE', 'GERMLINE_CONCAT_VCF'),
+        ('GATHER_GERMLINE', 'CHECK_SCATTER GERMLINE_CONCAT_VCF'),
         ('GERMLINE_FILTERING', 'GERMLINE_FILTER_VARIANTS GERMLINE_FILTER_DEPTH '
                                'GERMLINE_SELECT_HETS GERMLINE_INTERSECT_DBSNP')]),
     ('CONBASE', [
         ('BOTH_CONBASE', 'CONBASE_STATS CONBASE_ANALYZE CONBASE_NORMALIZE '
                          'ALL_HET_MARKERS HET_STATS HET_ANALYZE CONBASE_HET_SITES')]),
     ('SINGLE-CELL HAPLOTYPECALLER', [
-        ('HC_SELECTION:CELL_GVCFS', '?SC_HAPLOTYPECALLER ?SC_GATHER_GVCFS'),
+        ('HC_SELECTION:CELL_GVCFS', '?SC_HAPLOTYPECALLER ?SC_GATHER_GVCFS ?CHECK_SCATTER'),
         ('HC_SELECTION:JOINT_HC', 'HC_COMBINE HC_GENOTYPE HC_SNPS HC_FILTER HC_PASS '
                                   'HC_SUBTRACT HC_COMPRESS HC_NORMALIZE HC_CANDIDATE_SITES')]),
     ('HC BULK COUNTS AND MT9', [
@@ -85,7 +86,7 @@ def manifest_rows(info, counts):
 
 def row_status(row, idle):
     for key, label in [('RUN', 'RUNNING'), ('PEND', 'PENDING'), ('FAIL', 'FAILED'),
-                       ('UNKNOWN', 'UNKNOWN'), ('DONE', 'COMPLETE'), ('CACHED', 'CACHED')]:
+                       ('UNKNOWN', 'UNKNOWN'), ('DONE', 'COMPLETE'), ('CACHED', 'CACHED'), ('RETRY', 'RETRYING')]:
         if row[key]:
             return label
     return idle
@@ -94,6 +95,7 @@ def row_status(row, idle):
 def read_log(log):
     jobs, cached = {}, {}
     info = {'registered': set(), 'full': False,
+            'draining': False, 'retries': set(),
             'trace': None, 'run': '?', 'end': None, 'start': None, 'scan': None}
     with log.open(errors='replace') as stream:
         for line in stream:
@@ -120,14 +122,20 @@ def read_log(log):
                 match = CACHED.search(line)
                 if match:
                     cached[match[1]] = process_name(match[2])
+            elif 'Execution is retried' in line:
+                match = RETRY.search(line)
+                if match:
+                    info['retries'].add(match.groups())
+            elif 'Execution cancelled -- Finishing pending tasks before exit' in line:
+                info['draining'] = True
             elif 'Session aborted' in line or 'Execution aborted' in line or 'ERROR nextflow.cli.Launcher' in line:
                 info['end'] = 'FAILED'
             elif 'Execution complete -- Goodbye' in line and not info['end']:
-                info['end'] = 'COMPLETED'
+                info['end'] = 'FAILED' if info['draining'] else 'COMPLETED'
     return info, jobs, cached
 
 
-def read_trace(root, filename, jobs, cached, counts, notes):
+def read_trace(root, filename, jobs, cached, counts, notes, retries):
     # Never select an older invocation's trace based on modification time.
     if not filename:
         notes.append('No trace recorded for this invocation. Completion counts may be incomplete.')
@@ -149,6 +157,9 @@ def read_trace(root, filename, jobs, cached, counts, notes):
                     cached.pop(row['hash'], None)
                 else:
                     jobs.pop(row['native_id'], None)
+                # Retries have new task IDs and hashes. Only retire the exact failed attempt.
+                if state == 'FAILED' and (row['hash'], row['name']) in retries:
+                    continue
                 column = STATES.get(state, state)
                 counts[process_name(row['name'])][column if column in COLUMNS else 'UNKNOWN'] += 1
     except (OSError, csv.Error) as exc:
@@ -214,7 +225,9 @@ def report(root):
     log = root / '.nextflow.log'
     info, jobs, cached = read_log(log)
     notes, counts = [], defaultdict(Counter)
-    read_trace(root, info['trace'], jobs, cached, counts, notes)
+    read_trace(root, info['trace'], jobs, cached, counts, notes, info['retries'])
+    for _, name in info['retries']:
+        counts[process_name(name)]['RETRY'] += 1
     for name in cached.values():
         counts[name]['CACHED'] += 1
     states = {} if info['end'] else lsf_states(jobs, notes)
@@ -224,15 +237,20 @@ def report(root):
     now = datetime.now()
     updated = datetime.fromtimestamp(log.stat().st_mtime)
     status = info['end'] or ('ACTIVE' if total['RUN'] or total['PEND'] else 'UNKNOWN')
-    if status == 'COMPLETED' and total['FAIL']:
-        status = 'FINISHED WITH FAILURES'
+    if info['draining'] and not info['end']:
+        status = 'FINISHING AFTER FAILURE'
+    elif status == 'COMPLETED':
+        if total['FAIL']:
+            status = 'FAILED'
+        elif total['RETRY']:
+            status = 'COMPLETED WITH RETRIES'
     sample = root.name
     try:
         with (root / 'full.json').open() as stream:
             sample = json.load(stream).get('donor_id') or sample
     except (OSError, ValueError, AttributeError):
         pass
-    end = now if status == 'ACTIVE' else updated
+    end = now if status in ('ACTIVE', 'FINISHING AFTER FAILURE') else updated
     print('scDNA-phylogeny   {}   {}   {}'.format(sample, info['run'], status))
     print('Elapsed {}   Last log {}   Checked {}'.format(
         elapsed(info['start'], end), updated.strftime('%m-%d %H:%M:%S'), now.strftime('%H:%M:%S')))

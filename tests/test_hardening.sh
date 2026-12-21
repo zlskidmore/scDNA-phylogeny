@@ -65,8 +65,11 @@ EOF
 check() {
     nextflow -c local.config run check.nf -profile washu -ansi-log false "$@"
 }
-check > first.log 2>&1 || { tail -40 first.log; exit 1; }
+check -with-trace first.txt > first.log 2>&1 || { tail -40 first.log; exit 1; }
 grep -q 'Execution is retried' first.log
+bin/scdna-status > retry.status
+grep -q 'COMPLETED WITH RETRIES' retry.status || { cat retry.status; exit 1; }
+if grep -q 'FAILED' retry.status; then exit 1; fi
 grep -qx 6g results/germline/demo.chr1.hc.vcf.gz
 grep -qx 3g results/germline/demo.chr2.hc.vcf.gz
 sed -i.bak 's/\[3,6,12\]/[4,8,12]/' conf/washu.config

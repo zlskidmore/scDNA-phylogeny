@@ -10,7 +10,9 @@ workflow JOINT_HC {
     normal
 
     main:
-    collected = calls.toList()
+    // A cancelled scatter can close without releasing a cohort. Avoid emitting
+    // an empty list that would raise a second error while other tasks finish.
+    collected = calls.collect(flat: false)
     sampleMap = collected.map { rows ->
         rows.collect { meta, g, idx -> "${meta.sample_id ?: meta.cell_id}:${meta.cell_id}" }.sort()
     }
