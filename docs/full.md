@@ -23,21 +23,22 @@ Create a private Nextflow parameter JSON outside version control. Use absolute p
 ### WashU scheduling
 
 These optional positive integers apply per workflow run. Existing values in
-`full.json` override the defaults. Remove an old override to use the new default.
+`full.json` override the defaults. For new runs, remove an old override to use the new default. When resuming an earlier workflow revision, read [recovery](recovery.md) first.
 
 | Key | Default | Purpose |
 | --- | ---: | --- |
 | `scan2_joblimit` | 100 | Maximum outstanding Snakemake child jobs |
 | `scan2_master_cpus` | 4 | LSF CPUs for the SCAN2 parent |
 | `sc_hc_max_forks` | 25 | Concurrent single-cell HaplotypeCaller tasks across all cells |
-| `sc_hc_cpus` | 2 | LSF CPUs per single-cell HaplotypeCaller task |
+| `sc_hc_cpus` | 2 | LSF CPUs per single-cell scatter task |
 
-At these defaults, single-cell calling can request up to 50 CPU slots at once.
+At these defaults, scattered single-cell calling can request up to 50 CPU slots at once.
 SCAN2 children can each request multiple slots. Neither limit reserves queue capacity.
 
-The WashU profile requests 20 GB per single-cell call (16 GB Java heap),
+The WashU profile initially requests 20 GB per single-cell scatter task (16 GB Java heap),
 4 GB per germline call (2 CPUs, 3 GB heap), and 4 GB per CRAM conversion
-(8 CPUs). Both callers use the allocated CPU count for native PairHMM threads.
+(8 CPUs). Germline and scattered calls use the allocated CPU count for native PairHMM threads.
+Whole-genome mode starts with 4 CPUs, 32 GB and a 24 GB heap, leaving PairHMM threading at the original GATK default. The concurrency cap still applies.
 
 ### Bulk exclusion
 
@@ -135,10 +136,10 @@ off does not delete files published earlier.
 
 ## Dependencies and validation
 
-1. Germline GATK runs on 24 chromosomes. Independent single-cell HaplotypeCaller tasks feed joint calling and subtraction against the unfiltered normal VCF.
+1. A read-group header check gates germline, single-cell calling and native SCAN2 on the expected normal sample. Germline GATK runs on 24 chromosomes. Independent single-cell HaplotypeCaller tasks feed joint calling and subtraction against the unfiltered normal VCF.
 2. Conbase preparation is shared. The consensus branch uses dbSNP-restricted normal markers. A second, separately published Conbase run uses all heterozygous normal SNPs for the phylogeny. Its mutation table supplies the four site columns. These outputs live in conbase/calls and conbase/het.
 3. SCAN2 runs its own scheduler. The master validates the expected set of nonempty object files before rescue. Rescue yields the third site list.
-4. The workflow recounts each cell against each of the Conbase-het, HC4K and SCAN2 site lists. It normalizes SCAN2 at 6/3 and builds the three-way OR from the three normalized tables. The optional wide presence matrix uses 1/1.
+4. The workflow recounts each cell against each of the Conbase-het, HC4K and SCAN2 site lists. It normalizes SCAN2 at 6/3 and builds the three-way OR from the three normalized tables. The optional wide presence matrix uses 1/1. A valid header-only site list contributes no rows and retains the cell columns. Check the caller and filtering thresholds if this is unexpected. Invalid headers and a final matrix without variants still fail.
 5. The depth branch independently constructs paired NR/NV matrices, removes common bulk sites, checks row and column identity, and invokes Sequoia and MPBoot. Inspect the assigned mutation table, Newick tree and PDFs under sequoia/phylogeny.
 
 A complete execution is still subject to biological comparison. Check sample identities, caller site and genotype records, matrix axes, excluded sites, tree topology and branch assignments. Record bootstrap label differences separately. A successful preview or synthetic test alone does not establish agreement.

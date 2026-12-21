@@ -171,13 +171,13 @@ def main():
         raise ValueError("Missing VCF sample header")
     os.makedirs(os.path.dirname(args.out), exist_ok=True)
     with open(args.out, 'w', newline='') as w:
-        writer = csv.writer(w, delimiter='\t')
+        writer = csv.writer(w, delimiter='\t', lineterminator="\n")
         writer.writerow(['CHROM','POS','REF','ALT','CELL','CALLER','PASS','GT','REF_COUNT','ALT_COUNT','DP','GQ','QD','QUAL','FILTER'])
         writer.writerows(retained_rows)
 
     os.makedirs(os.path.dirname(args.summary), exist_ok=True)
     with open(args.summary, 'w', newline='') as w:
-        writer = csv.writer(w, delimiter='\t')
+        writer = csv.writer(w, delimiter='\t', lineterminator="\n")
         writer.writerow(['metric', 'value'])
         writer.writerow(['sample_count', len(samples)])
         writer.writerow(['called_in_min', args.called_in_min])

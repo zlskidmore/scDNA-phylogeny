@@ -11,7 +11,7 @@ A Nextflow DSL2 workflow for reconstructing a donor’s cell lineage tree from s
 
 ## Quick start
 
-For a fresh run, prepare indexed single-cell BAMs, matched bulk normal and tumor alignments, a filtered somatic VCF and hg38 resources. Follow the [input and WashU setup guide](docs/full.md) to configure the MT9 thresholds, create a private `full.json` and set `project` to the checkout directory.
+Use Nextflow 23.10.0 (`NXF_VER=23.10.0` with the standard launcher). For a fresh run, prepare indexed single-cell BAMs, matched bulk normal and tumor alignments, a filtered somatic VCF and hg38 resources. Follow the [input and WashU setup guide](docs/full.md) to configure the MT9 thresholds, create a private `full.json` and set `project` to the checkout directory.
 
 Run from a separate shared directory for each donor. Specify `-entry FULL` explicitly. Omitting it runs only Conbase normalization.
 

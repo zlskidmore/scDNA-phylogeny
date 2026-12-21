@@ -21,7 +21,7 @@ STATES = {'COMPLETED': 'DONE', 'FAILED': 'FAIL', 'EXIT': 'FAIL',
 # Keep the workflow path: e.g. bulk, annotation and reconstruction all count reads.
 MANIFEST = (
     ('INPUTS', [
-        ('', '?EXTRACT_BULK_SITES'),
+        ('', '?EXTRACT_BULK_SITES CHECK_NORMAL_SAMPLE'),
         ('PREPARE_CALLER:PREPARE_NORMAL_BAM', '?CRAM_TO_BAM'),
         ('PREPARE_CALLER', 'CONBASE_PREPARE')]),
     ('GERMLINE', [

@@ -1,3 +1,5 @@
+include { REPLAY_IDENTITIES } from './modules/consensus/replay_identities'
+include { CHECK_NORMAL_SAMPLE } from './modules/alignment/check_normal_sample'
 include { CONBASE_NORMALIZE } from './modules/conbase/normalize'
 include { CONSENSUS_OR } from './modules/consensus/or'
 include { GERMLINE_HAPLOTYPECALLER } from './modules/germline/haplotypecaller'
@@ -77,7 +79,9 @@ workflow GERMLINE {
 
     fullRun = chromosomes.size() == primary.size()
     dbsnp = fullRun ? dbsnpReference() : null
-    calls = GERMLINE_HAPLOTYPECALLER(sample, reference, Channel.fromList(chromosomes))
+    CHECK_NORMAL_SAMPLE(cram, params.normal_sample ?: "${donor}_normal")
+    checked = CHECK_NORMAL_SAMPLE.out.map { sample }
+    calls = GERMLINE_HAPLOTYPECALLER(checked, reference, Channel.fromList(chromosomes))
     if (fullRun) {
         GATHER_GERMLINE(calls)
         GERMLINE_FILTERING(GATHER_GERMLINE.out.normal, dbsnp)
@@ -218,8 +222,13 @@ workflow SCAN2 {
 // Replay the three callers from independent saved checkpoints.
 workflow REPLAY_CALLERS {
     donor = donorId()
-    REPLAY_CONBASE(tuple(donor, requiredFile('conbase_json')))
-    HC_NORMALIZE(donor, requiredFile('subtracted_vcf'), [],
+    stats = requiredFile('conbase_json')
+    vcf = requiredFile('subtracted_vcf')
+    counts = requiredFile('scan2_counts')
+    REPLAY_IDENTITIES(donor, vcf, stats, counts, params.samplesheet ? requiredFile('samplesheet') : [],
+        helperFiles(['replay_identities.py', 'hc_cohort_p21_filter_to_tsv.py', 'sam_var_presence_to_consensus_tsv.py']))
+    REPLAY_CONBASE(tuple(donor, stats))
+    HC_NORMALIZE(donor, vcf, REPLAY_IDENTITIES.out.map { it.readLines() },
         helperFiles(['hc_cohort_p21_filter_to_tsv.py', 'filter_hc_historical_primary_chroms.py']))
     SCAN2_SITES(requiredFile('rescued_muts'), helperFiles(['sam_extract_scan2_wrescue_sites.py']))
     SCAN2_NORMALIZE(donor, SCAN2_SITES.out.sites, requiredFile('scan2_counts'),
@@ -282,11 +291,15 @@ workflow FULL {
         bulk = EXTRACT_BULK_SITES.out.sites
     }
     PREPARE_CALLER(donor)
-    cells = PREPARE_CALLER.out.individual
+    // Gate both caller branches on the header check, without restaging any alignments.
+    CHECK_NORMAL_SAMPLE(requiredFile(params.normal_bam ? 'normal_bam' : 'cram'),
+                        params.normal_sample ?: "${donor}_normal")
+    cells = PREPARE_CALLER.out.individual.combine(CHECK_NORMAL_SAMPLE.out)
+        .map { meta, bam, bai, checked -> tuple(meta, bam, bai) }
     cohort = PREPARE_CALLER.out.cells
-    normal = PREPARE_CALLER.out.normal
+    normal = PREPARE_CALLER.out.normal.combine(CHECK_NORMAL_SAMPLE.out)
+        .map { sample, bam, bai, checked -> tuple(sample, bam, bai) }.first()
     aligned = normal.map { sample, bam, bai -> tuple(donor, bam, bai) }
-    if (!params.normal_bam) aligned = aligned.first()
     GERMLINE_HAPLOTYPECALLER(aligned, ref, Channel.fromList(primaryChromosomes()))
     GATHER_GERMLINE(GERMLINE_HAPLOTYPECALLER.out)
     GERMLINE_FILTERING(GATHER_GERMLINE.out.normal, db)

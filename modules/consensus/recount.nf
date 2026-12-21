@@ -11,7 +11,9 @@ process COUNT_INTERVALS {
     def mt9 = label == 'hc_mt9' ? '--mt9' : ''
     """
     python3 -B "helpers/count_intervals.py" "${sites}" ${bulk ? '--one-based' : ''} ${mt9}
-    test -s ${bulk ? 'targets.list' : 'targets.bed'}
+    if [[ ! -s positions.tsv ]]; then
+        echo "No sites for ${label}. Keeping header-only count tables." >&2
+    fi
     """
 }
 
@@ -24,6 +26,11 @@ process BAM_READCOUNT {
     tuple val(label), path("${meta.cell_id}.brc")
     script:
     """
+    # An empty interval file must never trigger a whole-genome count.
+    if [[ ! -s "${positions}" ]]; then
+        : > "${meta.cell_id}.brc"
+        exit 0
+    fi
     /bin/bam-readcount -w1 -f "${fasta}" -l "${bed}" "${bam}" > "${meta.cell_id}.brc"
     """
 }

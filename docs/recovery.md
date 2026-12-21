@@ -4,6 +4,20 @@
 
 Use a separate launch directory per donor with fresh work and output directories. Keep older results for comparison. Omit `-resume`, `gvcf_dir` and `scan2_objects` when testing both raw callers. To exercise MT9 generation also omit `hc_annotated` and `hc4k_sites` and supply the tumor alignment, blacklist and four thresholds. Use the historical `bulk_sites` checkpoint when comparing against an archived intersection.
 
+## Failure policy
+
+Use Nextflow 23.10.0, pinned in `nextflow.config`. For task failures, `finish` stops scheduling new work and lets active tasks finish before exiting unsuccessfully. A running native SCAN2 master can take days to finish. This policy cannot protect against a killed driver, workflow-level errors or failure of the master itself.
+
+The WashU profile retries a failed HaplotypeCaller task up to twice when its task logs report a JVM out-of-memory error or a memory-limit kill. An unexplained exit 137 alone is insufficient. Values below are LSF memory / Java heap in GB.
+
+| Caller | Initial | Retry 1 | Retry 2 |
+| --- | --- | --- | --- |
+| Germline | 4 / 3 | 8 / 6 | 16 / 12 |
+| Single-cell scatter | 20 / 16 | 32 / 24 | 64 / 48 |
+| Single-cell whole genome | 32 / 24 | 48 / 36 | 64 / 48 |
+
+Within this revision, changing only the WashU SCAN2 child limit, Docker mount list or launcher heap settings preserves eligibility for cache reuse. Keep the same input files and analysis settings. Upgrading from an earlier revision changes task definitions and can rerun callers. For expensive completed work, use the explicit checkpoints below.
+
 ## Resume a failed run
 
 1. Identify the run with `nextflow log` from the original launch directory. Check its trace, driver log and failing task's `.command.err`.
