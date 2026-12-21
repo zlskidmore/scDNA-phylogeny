@@ -14,8 +14,8 @@ process SC_HAPLOTYPECALLER {
     def writeBed = region.bed ? "cat > region.bed <<'BED'\n${region.bed.join('\n')}\nBED" : ''
     """
     ${writeBed}
-    java -Xms4g -Xmx24g -jar /gatk/gatk-package-4.6.1.0-local.jar HaplotypeCaller \\
-        -R "${fasta}" -I "${bam}" -O "${outputName}" -ERC GVCF --minimum-mapping-quality 20 ${intervals}
+    java -Xms4g -Xmx${task.ext.hc_heap ?: '24g'} -jar /gatk/gatk-package-4.6.1.0-local.jar HaplotypeCaller \\
+        -R "${fasta}" -I "${bam}" -O "${outputName}" -ERC GVCF --minimum-mapping-quality 20 --native-pair-hmm-threads ${task.cpus} ${intervals}
     java -Xms1g -Xmx4g -jar /gatk/gatk-package-4.6.1.0-local.jar IndexFeatureFile -I "${outputName}"
     test -s "${outputName}.tbi"
     bash "helpers/check_gvcf.sh" "${outputName}" "${meta.sample_id}"

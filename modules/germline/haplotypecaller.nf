@@ -13,7 +13,7 @@ process GERMLINE_HAPLOTYPECALLER {
     script:
     prefix = "${donor_id}.${chromosome}.hc"
     """
-    /gatk/gatk --java-options "-Xmx6g" HaplotypeCaller \\
+    /gatk/gatk --java-options "-Xmx${task.ext.hc_heap ?: '6g'}" HaplotypeCaller \\
         -R "${fasta}" -I "${alignment}" -L "${chromosome}" \\
         -O "${prefix}.vcf.gz" --native-pair-hmm-threads ${task.cpus}
     """

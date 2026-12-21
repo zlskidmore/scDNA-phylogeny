@@ -30,10 +30,14 @@ These optional positive integers apply per workflow run. Existing values in
 | `scan2_joblimit` | 100 | Maximum outstanding Snakemake child jobs |
 | `scan2_master_cpus` | 4 | LSF CPUs for the SCAN2 parent |
 | `sc_hc_max_forks` | 25 | Concurrent single-cell HaplotypeCaller tasks across all cells |
-| `sc_hc_cpus` | 4 | LSF CPUs per single-cell HaplotypeCaller task |
+| `sc_hc_cpus` | 2 | LSF CPUs per single-cell HaplotypeCaller task |
 
-At these defaults, single-cell calling can request up to 100 CPU slots at once.
+At these defaults, single-cell calling can request up to 50 CPU slots at once.
 SCAN2 children can each request multiple slots. Neither limit reserves queue capacity.
+
+The WashU profile requests 20 GB per single-cell call (16 GB Java heap),
+4 GB per germline call (2 CPUs, 3 GB heap), and 4 GB per CRAM conversion
+(8 CPUs). Both callers use the allocated CPU count for native PairHMM threads.
 
 ### Bulk exclusion
 
