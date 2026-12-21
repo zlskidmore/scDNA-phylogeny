@@ -47,7 +47,7 @@ nextflow run "$project/main.nf" -entry GERMLINE_CONCAT -profile washu -with-trac
 
 Use one naming convention for all 24 files. The workflow looks for `example.chr1.hc.vcf.gz` first and otherwise expects legacy names such as `1.hc.vcf.gz` and `X.hc.vcf.gz`. Each VCF needs its adjacent `.tbi`. For legacy names, verify that the directory belongs to the donor before running.
 
-Both entry points group calls by donor and order them from chr1 through chr22, then chrX and chrY. Under `check/germline/`, bcftools 1.23 produces `example_normal.vcf.gz`, its `.tbi` and `example_normal.stats.tsv` with per-contig index statistics. The normal VCF is unfiltered.
+A local `CHECK_SCATTER` task verifies that each of the 24 expected chromosomes occurs exactly once. Both entry points group calls by donor and order them from chr1 through chr22, then chrX and chrY. Under `check/germline/`, bcftools 1.23 produces `example_normal.vcf.gz`, its `.tbi` and `example_normal.stats.tsv` with per-contig index statistics. The normal VCF is unfiltered.
 
 ## Filter germline SNPs
 

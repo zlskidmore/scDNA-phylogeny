@@ -1,0 +1,16 @@
+{
+  "donor_id": "example",
+  "samplesheet": "/shared/example/runs/example/full.csv",
+  "normal_bam": "/shared/example/data/normal.bam",
+  "normal_sample": "example_normal",
+  "tumor_cram": "/shared/example/data/tumor.cram",
+  "bulk_vcf": "/shared/example/data/somatic.hard-filtered.vcf.gz",
+  "fasta": "/shared/example/ref/hg38.fa",
+  "dbsnp": "/shared/example/ref/common.vcf.gz",
+  "scan2_resources": "/shared/example/ref/scan2",
+  "hc_mt9_blacklist": "/shared/example/ref/blacklist.bed.gz",
+  "hc_mt9_max_tumor_depth": 150,
+  "hc_mt9_max_normal_depth": 100,
+  "hc_mt9_max_tumor_vaf": 0.5,
+  "hc_mt9_max_normal_vaf": 0.08
+}

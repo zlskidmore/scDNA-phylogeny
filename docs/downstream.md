@@ -19,7 +19,7 @@ Keep the run directory and Nextflow cache for restart. Use the same entry point 
 
 ## Single-cell HaplotypeCaller
 
-`HAPLOTYPECALLER` takes `donor_id`, `samplesheet` and `fasta` with its adjacent FAI and dictionary. A reduced sheet supports a one-cell test. GATK 4.6.1.0 writes one GVCF and TBI per cell under `haplotypecaller/gvcf/`. The GVCF sample must equal the alignment sample_id, which defaults to cell_id. On WashU, scatter tasks start with two CPUs, 20 GB and a 16 GB heap. Whole-genome tasks start with four CPUs, 32 GB and a 24 GB heap using GATK’s default PairHMM threading. Both modes use local scratch and a 48-hour limit. See [recovery](recovery.md) for memory retries.
+`HAPLOTYPECALLER` takes `donor_id`, `samplesheet` and `fasta` with its adjacent FAI and dictionary. A reduced sheet supports a one-cell test. GATK 4.6.1.0 writes one GVCF and TBI per cell under `haplotypecaller/gvcf/`. The GVCF sample must equal the alignment sample_id, which defaults to cell_id. The default `--sc_hc_mode scatter` gathers complete sets of regions per cell and checks the gathered cell IDs. Use `--sc_hc_mode whole` for the [whole-genome comparison](full.md#single-cell-haplotypecaller). On WashU, scatter tasks start with two CPUs, 20 GB and a 16 GB heap. Whole-genome tasks start with four CPUs, 32 GB and a 24 GB heap using GATK’s default PairHMM threading. Both modes use local scratch and a 48-hour limit. See [recovery](recovery.md) for memory retries.
 
 Supply the original unfiltered `normal_vcf` to continue through joint genotyping for at least two cells. To reuse indexed GVCFs, use `HC_JOINT` with `gvcf_dir`, `samplesheet` (or `cell_names` with one ID per line when alignment and cell IDs agree), `donor_id`, `normal_vcf` and `fasta`. Each filename must be `<cell_id>.hc.g.vcf.gz`. This route checks the embedded sample ID before combining.
 
@@ -32,7 +32,7 @@ Five single-cell quality filters precede PASS selection. Subtraction uses positi
 To run just this branch with an existing normal-subtracted VCF, use
 
 ```bash
-nextflow run main.nf -entry HC_CANDIDATES -profile washu \
+nextflow run "$project/main.nf" -entry HC_CANDIDATES -profile washu \
     --donor_id example --subtracted_vcf /path/to/subtracted.vcf.gz
 ```
 
@@ -106,14 +106,14 @@ Supply `donor_id`, `samplesheet`, `normal_bam` or `cram`, `fasta` and `scan2_res
 
 **WashU** uses `-profile washu` for `FULL` and `SCAN2_MASTER`. Keep the shared Docker mounts and host networking/IPC described in [the run instructions](full.md#launch). The parent requests 4 CPUs and Snakemake allows 100 child jobs by default. See [WashU scheduling](full.md#washu-scheduling) for overrides. The WashU profile overrides only the Snakemake `pregenotype` rule to request 64,000 MB per cell. Its `--set-resources` value feeds the existing LSF memory request and placement constraint.
 
-**Local Docker** runs Snakemake inside one Linux AMD64 container without LSF. Use a dedicated machine with enough memory and disk for the full analysis. The local CPU budget defaults to four and is independent of the WashU job limit. It does not impose a memory limit. This profile covers the two standalone SCAN2 entry points only. The integrated `FULL` workflow still uses WashU.
+**Local Docker** runs Snakemake inside one Linux AMD64 container without LSF. Use a dedicated machine with enough memory and disk for the full analysis. The local CPU budget defaults to four and is independent of the WashU job limit. It does not impose a memory limit. This profile covers the standalone SCAN2 entry points only. The integrated `FULL` workflow still uses WashU.
 
 ```bash
-nextflow run main.nf -entry SCAN2_MASTER -profile scan2_docker \
+nextflow run "$project/main.nf" -entry SCAN2_MASTER -profile scan2_docker \
     -params-file scan2.json --scan2_local_cpus 4
 ```
 
-After successful completion, use the same profile and run `SCAN2` with `scan2_objects` pointing to the call_mutations directory, `cell_names` pointing to the validated object names and `donor_id`. Existing runs can start at `rescued_muts` instead. The rescue target FDR is 0.01. Primary SNVs with pass or rescue set are retained. Provide `scan2_counts` for saved counts or `samplesheet` plus `fasta` for a new recount. Without either, this stops at the site list. SCAN2 normalization uses coverage ≥ 6 and alternate depth ≥ 3. The two scheduling modes were checked with mock commands. Real local SCAN2 execution and agreement with historical calls still need validation. Processing existing rescued calls with real counts was tested on WashU.
+After successful completion, use the same profile and run `SCAN2` with `scan2_objects` pointing to `<outdir>/scan2/analysis/call_mutations/`, `cell_names` pointing to `<outdir>/scan2/object_names.txt` and `donor_id`. Existing runs can start at `rescued_muts` instead. The rescue target FDR is 0.01. Primary SNVs with pass or rescue set are retained. Provide `scan2_counts` for saved counts or `samplesheet` plus `fasta` for a new recount. Without either, this stops at the site list. SCAN2 normalization uses coverage ≥ 6 and alternate depth ≥ 3. The two scheduling modes were checked with mock commands. Real local SCAN2 execution and agreement with historical calls still need validation. Processing existing rescued calls with real counts was tested on WashU.
 
 ### Optional Nextflow GATK scatter and gather
 
@@ -141,10 +141,10 @@ After full VCF comparison, run `SCAN2_MASTER` with `--scan2_gatk nextflow` to va
 
 ## Run Sequoia from depth matrices
 
-For local Docker, run from the repository root with Nextflow and an AMD64 runtime supporting AVX. The `sequoia_docker` profile covers Sequoia and its matrix preparation steps only. Use `-profile washu` instead for LSF.
+For local Docker, set `project` to the checkout directory and use Nextflow and an AMD64 runtime supporting AVX. The `sequoia_docker` profile covers Sequoia and its matrix preparation steps only. Use `-profile washu` instead for LSF.
 
 ```bash
-nextflow run main.nf -entry SEQUOIA -profile sequoia_docker \
+nextflow run "$project/main.nf" -entry SEQUOIA -profile sequoia_docker \
     --donor_id example \
     --nr /path/to/3callersnobulk_totaldepth.tsv \
     --nv /path/to/3callersnobulk_variantdepth.tsv
@@ -156,4 +156,4 @@ Both profiles use the digest pinned in `nextflow.config` for [zlskidmore/sequoia
 
 ## Validation boundary
 
-The historical 14-cell replay with the earlier WashU R environment reproduced the three caller tables, 94,211 OR calls, the 23,836-site NR/NV pair, 22,312 filtered sites and 18,452 branch assignments. Tree topology and branch lengths matched. Bootstrap labels varied. These checks started at saved caller and count checkpoints. New-donor MT9 generation, caller-specific site set selection and matched bulk exclusion data require separate provenance. A raw, end-to-end validation remains necessary before optimization.
+The historical 14-cell replay with the earlier WashU R environment reproduced the three caller tables, 94,211 OR calls, the 23,836-site NR/NV pair, 22,312 filtered sites and 18,452 branch assignments. Tree topology and branch lengths matched. Bootstrap labels varied. These checks started at saved caller and count checkpoints. New-donor MT9 generation, caller-specific site set selection and matched bulk exclusion data require separate provenance. These checks do not establish equivalence between scattered and whole-genome GVCFs or validate a fresh end-to-end run.

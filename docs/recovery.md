@@ -1,12 +1,14 @@
 # Restart and recovery
 
-## First run after the workflow refactor
+## Start a fresh comparison
 
 Use a separate launch directory per donor with fresh work and output directories. Keep older results for comparison. Omit `-resume`, `gvcf_dir` and `scan2_objects` when testing both raw callers. To exercise MT9 generation also omit `hc_annotated` and `hc4k_sites` and supply the tumor alignment, blacklist and four thresholds. Use the historical `bulk_sites` checkpoint when comparing against an archived intersection.
 
 ## Failure policy
 
 Use Nextflow 23.10.0, pinned in `nextflow.config`. For task failures, `finish` stops scheduling new work and lets active tasks finish before exiting unsuccessfully. A running native SCAN2 master can take days to finish. This policy cannot protect against a killed driver, workflow-level errors or failure of the master itself.
+
+In [scdna-status](full.md#monitor-a-run), `RETRY` tracks retried attempts separately from final failures. `FINISHING AFTER FAILURE` means the run will exit unsuccessfully once active tasks finish. Wait for the driver to exit before resuming.
 
 The WashU profile retries a failed HaplotypeCaller task up to twice when its task logs report a JVM out-of-memory error or a memory-limit kill. An unexplained exit 137 alone is insufficient. Values below are LSF memory / Java heap in GB.
 

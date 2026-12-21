@@ -4,7 +4,7 @@ The `FULL` entry point starts from indexed single-cell BAMs and an indexed norma
 
 ## Required inputs
 
-Create a private Nextflow parameter JSON outside version control. Use absolute paths visible on the shared filesystem.
+Copy the synthetic [JSON](full.example.json) and [samplesheet](samplesheet.example.csv) to a private run directory as `full.json` and `full.csv`. Replace the example paths, identifiers and thresholds. Keep donor files outside version control. Use absolute paths visible on the shared filesystem.
 
 | Key | Contents |
 | --- | --- |
@@ -14,7 +14,11 @@ Create a private Nextflow parameter JSON outside version control. Use absolute p
 | normal_sample | Optional VCF/BAM normal sample name, defaulting to donor_id followed by _normal |
 | fasta | Reference FASTA, adjacent .fai and sibling .dict |
 | dbsnp | Common dbSNP VCF.gz and adjacent .tbi |
-| scan2_resources | Directory containing the uncompressed SCAN2 dbSNP VCF and index, Eagle resources and 6 Mb BED described in [downstream.md](downstream.md) |
+| tumor_bam or tumor_cram | One indexed tumor alignment for generating the HC master table. |
+| hc_mt9_blacklist | Exclusion BED for generating MT9. |
+| hc_mt9_max_tumor_depth, hc_mt9_max_normal_depth | Maximum bulk depths for MT9. |
+| hc_mt9_max_tumor_vaf, hc_mt9_max_normal_vaf | Maximum bulk allele fractions for MT9. |
+| scan2_resources | For raw SCAN2 only. Directory containing the uncompressed SCAN2 dbSNP VCF and index, Eagle resources and 6 Mb BED described in [downstream.md](downstream.md) |
 | scan2_gatk | Optional. Keep `native` for the historical workflow. See [experimental Nextflow scatter and gather](downstream.md#optional-nextflow-gatk-scatter-and-gather). |
 | hc_annotated or hc4k_sites | Optional when generating MT9. Supply an annotated MT9 TSV or a verified four-column site table to replay HC4K. |
 | bulk_vcf | Matched hard-filtered somatic VCF or VCF.gz. Required unless bulk_sites is supplied. |
@@ -53,7 +57,9 @@ FULL excludes the same sites from both Sequoia depth matrices. The OR consensus 
 
 ### HC inputs
 
-To generate [HC bulk counts](downstream.md#bulk-tumor-and-normal-counts), optionally supply one indexed `tumor_bam` or `tumor_cram`. The workflow uses the new HC candidate sites, shares the prepared normal alignment and generates the [HC master table](downstream.md#hc-master-table). Omitting both skips this branch. To also generate [HC MT9](downstream.md#hc-mt9), supply the blacklist and all four maximum thresholds. FULL uses the generated master table. Omit all five MT9 options to stop this branch at the master table. Without checkpoints, FULL runs [normal annotation](downstream.md#hc-normal-annotation) on generated MT9 sites and selects HC4K. An explicit hc_annotated takes priority over hc4k_sites, which takes priority over generating annotations. Bulk exclusion sites remain a separate input.
+For a fresh run, the tumor alignment and prepared normal feed [bulk read counting](downstream.md#bulk-tumor-and-normal-counts) at single-cell HC candidate sites. The [master table](downstream.md#hc-master-table), [MT9 filtering](downstream.md#hc-mt9) and [normal annotation](downstream.md#hc-normal-annotation) produce the input for HC4K selection.
+
+For replay, `hc_annotated` takes priority over `hc4k_sites`, then generated annotations. With a checkpoint, omit the tumor alignment and all five MT9 settings to skip master-table generation. Supplying a tumor alignment still builds the master table. Supply either all five MT9 settings or none. Bulk exclusion is independent.
 
 The samplesheet maps alignment `sample_id` to the downstream `cell_id`. For historical cohort prefixes, enable `historical_cell_names` and use the short donor_sc_number as cell_id with the full alignment ID in sample_id. Leave historical naming off to preserve exact cell IDs in SCAN2 normalization and the Sequoia matrices. Supply `bulk_presence` to request the separate historical wide matrix. To restart from saved SCAN2 cell objects instead of submitting a new master, set `scan2_objects` to the call_mutations directory containing one subdirectory per sample_id. That path requires no job limit or SCAN2 reference bundle.
 
@@ -68,6 +74,7 @@ root=/path/to/shared/root
 project="$root/scDNA-phylogeny"
 run_config="$PWD/full.json"
 resolved=$(realpath "$root")
+export NXF_VER=23.10.0
 export NXF_HOME="$HOME/.nextflow"
 export LSF_DOCKER_VOLUMES="/opt/thpc:/opt/thpc $root:$root"
 if [[ "$resolved" != "$root" ]]; then
@@ -86,8 +93,8 @@ Keep the driver alive until the workflow ends. When recovering, check that no pr
 From the launch directory, run the following with `project` set to the checkout path.
 
 ```bash
-"$project/bin/scdna-status"
-watch -n 60 "$project/bin/scdna-status"
+python3 "$project/bin/scdna-status"
+watch -n 60 python3 "$project/bin/scdna-status"
 ```
 
 Pass a launch directory as an argument to check another run. This read-only command
@@ -155,7 +162,7 @@ A complete execution is still subject to biological comparison. Check sample ide
 By default, `--sc_hc_mode scatter` calls chr1–22, chrX and chrY separately for each cell.
 Each contiguous group of remaining sequences in the reference dictionary gets one
 additional task. As soon as a cell's tasks finish, GatherVcfs combines them in dictionary
-order. The `HAPLOTYPECALLER` entry point and verbose `FULL` runs publish the final GVCF and index under `haplotypecaller/gvcf/`.
+order. A local `CHECK_SCATTER` task verifies the complete set of gathered cell IDs before downstream analysis. The `HAPLOTYPECALLER` entry point and `FULL` runs with `--publish_intermediates true` publish the final GVCF and index under `haplotypecaller/gvcf/`.
 
 Use `--sc_hc_mode whole` for the original whole-genome call per cell.
 Providing `--gvcf_dir` bypasses both modes. For validation, use separate output
