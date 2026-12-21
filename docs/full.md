@@ -16,10 +16,24 @@ Create a private Nextflow parameter JSON outside version control. Use absolute p
 | dbsnp | Common dbSNP VCF.gz and adjacent .tbi |
 | scan2_resources | Directory containing the uncompressed SCAN2 dbSNP VCF and index, Eagle resources and 6 Mb BED described in [downstream.md](downstream.md) |
 | scan2_gatk | Optional. Keep `native` for the historical workflow. See [experimental Nextflow scatter and gather](downstream.md#optional-nextflow-gatk-scatter-and-gather). |
-| scan2_joblimit | Explicit positive child job limit for the nested Snakemake scheduler |
 | hc_annotated or hc4k_sites | Optional when generating MT9. Supply an annotated MT9 TSV or a verified four-column site table to replay HC4K. |
 | bulk_vcf | Matched hard-filtered somatic VCF or VCF.gz. Required unless bulk_sites is supplied. |
 | bulk_sites | Optional checkpoint TSV with CHROM, POS, REF, ALT columns. Takes precedence over bulk_vcf. |
+
+### WashU scheduling
+
+These optional positive integers apply per workflow run. Existing values in
+`full.json` override the defaults. Remove an old override to use the new default.
+
+| Key | Default | Purpose |
+| --- | ---: | --- |
+| `scan2_joblimit` | 100 | Maximum outstanding Snakemake child jobs |
+| `scan2_master_cpus` | 4 | LSF CPUs for the SCAN2 parent |
+| `sc_hc_max_forks` | 25 | Concurrent single-cell HaplotypeCaller tasks across all cells |
+| `sc_hc_cpus` | 4 | LSF CPUs per single-cell HaplotypeCaller task |
+
+At these defaults, single-cell calling can request up to 100 CPU slots at once.
+SCAN2 children can each request multiple slots. Neither limit reserves queue capacity.
 
 ### Bulk exclusion
 
