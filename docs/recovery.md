@@ -18,6 +18,11 @@ The WashU profile retries a failed HaplotypeCaller task up to twice when its tas
 
 Within this revision, changing only the WashU SCAN2 child limit, Docker mount list or launcher heap settings preserves eligibility for cache reuse. Keep the same input files and analysis settings. Upgrading from an earlier revision changes task definitions and can rerun callers. For expensive completed work, use the explicit checkpoints below.
 
+Only complete chromosome groups go to the gather steps. The local `CHECK_SCATTER`
+tasks verify the normal chromosome set and the cell IDs of gathered GVCFs against
+the expected inputs. A missing result fails the check before concatenation or
+joint calling. To investigate, check the original shard error in `.nextflow.log`.
+
 ## Resume a failed run
 
 1. Identify the run with `nextflow log` from the original launch directory. Check its trace, driver log and failing task's `.command.err`.

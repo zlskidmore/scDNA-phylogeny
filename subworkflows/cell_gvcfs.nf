@@ -1,3 +1,4 @@
+include { CHECK_SCATTER } from '../modules/common/check_scatter'
 include { SC_HAPLOTYPECALLER } from '../modules/haplotypecaller/call'
 include { SC_GATHER_GVCFS } from '../modules/haplotypecaller/gather'
 include { helperFiles; requiredFile; primaryChromosomes } from './inputs'
@@ -53,7 +54,7 @@ workflow CELL_GVCFS {
         SC_HAPLOTYPECALLER(jobs, ref, helpers)
         if (scatter) {
             ordered = SC_HAPLOTYPECALLER.out.gvcf
-                .groupTuple(size: regions.size(), remainder: true)
+                .groupTuple(size: regions.size())
                 .map { meta, numbers, files, indexes ->
                     if (numbers.sort(false) != regions*.number)
                         error "Incomplete or duplicate GVCF shards for ${meta.cell_id}"
@@ -61,7 +62,11 @@ workflow CELL_GVCFS {
                     tuple(meta, order.collect { files[it] }, order.collect { indexes[it] })
                 }
             SC_GATHER_GVCFS(ordered, helpers)
-            calls = SC_GATHER_GVCFS.out.gvcf
+            gathered = SC_GATHER_GVCFS.out.gvcf
+            // Gather each cell promptly, but release only a complete cohort.
+            CHECK_SCATTER(cells.map { it[0].cell_id }.toList(),
+                          gathered.map { it[0].cell_id }.toList())
+            calls = gathered.combine(CHECK_SCATTER.out).map { meta, g, idx, ok -> tuple(meta, g, idx) }
         } else {
             calls = SC_HAPLOTYPECALLER.out.gvcf.map { meta, number, gvcf, index ->
                 tuple(meta, gvcf, index)
