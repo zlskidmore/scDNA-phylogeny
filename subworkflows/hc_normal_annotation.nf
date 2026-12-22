@@ -11,9 +11,9 @@ workflow ANNOTATE_HC_NORMAL {
 
     main:
     COUNT_INTERVALS(mt9.map { sites -> tuple('hc_mt9', sites) }, helperFiles(['count_intervals.py']))
-    alignment = normal.map { id, bam, bai -> tuple([cell_id: 'normal'], bam, bai) }
+    alignment = normal.map { _id, bam, bai -> tuple([cell_id: 'normal'], bam, bai) }
     BAM_READCOUNT(COUNT_INTERVALS.out.combine(alignment), reference)
-    raw = BAM_READCOUNT.out.map { label, brc -> brc }
+    raw = BAM_READCOUNT.out.map { _label, brc -> brc }
     ANNOTATE_MT9(donor, mt9, normal, raw, reference, helperFiles(['hc_normal_annotation.py']))
 
     emit:

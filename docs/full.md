@@ -47,7 +47,7 @@ Whole-genome mode starts with 4 CPUs, 32 GB and a 24 GB heap, leaving PairHMM th
 ### Bulk exclusion
 
 ```bash
-nextflow run "$project/main.nf" -profile washu -entry BULK_EXCLUSION \
+nextflow run "$project/main.nf" -profile washu --entry BULK_EXCLUSION \
     --donor_id "$donor" --bulk_vcf "$filtered_vcf"
 ```
 
@@ -65,7 +65,30 @@ The samplesheet maps alignment `sample_id` to the downstream `cell_id`. For hist
 
 For saved single-cell calls, set `gvcf_dir` to the directory of indexed GVCFs named by cell ID. This skips single-cell HaplotypeCaller and still runs joint genotyping. See [restart and recovery](recovery.md) for both caller checkpoints and fresh-run instructions.
 
+## Install Nextflow
+
+Use [`zlskidmore/nextflow:26.10.9`](https://hub.docker.com/r/zlskidmore/nextflow/tags) for the Nextflow driver. It includes Java 21. The analysis tasks still use their own images.
+
+On a Docker host, check the image version with
+
+```bash
+docker run --rm zlskidmore/nextflow:26.10.9 nextflow -version
+```
+
+For WashU, run the following commands inside a driver session with the shared filesystem mounted at the same paths as the compute nodes. The session needs access to the cluster’s LSF client and configuration. Check that it can reach the scheduler before launching.
+
+```bash
+export NXF_SYNTAX_PARSER=v2
+nextflow -version
+command -v bsub bjobs bkill
+bqueues general
+```
+
+Keep the session alive until the workflow exits. Use the same shared launch directory when resuming.
+
 ## Launch
+
+Complete the [Nextflow setup](#install-nextflow) first. In strict DSL2, use `--entry FULL` with two dashes. Nextflow options like `-profile` and `-resume` still take one.
 
 Use a fresh shared launch directory. Set `root` to a shared directory containing the checkout, inputs, references, work and outputs. Mount both its logical and resolved paths. Add any other required mounts to `LSF_DOCKER_VOLUMES`. Sequoia uses the [pinned Docker image](downstream.md#run-sequoia-from-depth-matrices). The raw master needs host networking and IPC. Check active master and child jobs first. The cluster enforces a user slot limit across concurrent projects.
 
@@ -74,17 +97,17 @@ root=/path/to/shared/root
 project="$root/scDNA-phylogeny"
 run_config="$PWD/full.json"
 resolved=$(realpath "$root")
-export NXF_VER=23.10.0
-export NXF_HOME="$HOME/.nextflow"
 export LSF_DOCKER_VOLUMES="/opt/thpc:/opt/thpc $root:$root"
 if [[ "$resolved" != "$root" ]]; then
     export LSF_DOCKER_VOLUMES="$LSF_DOCKER_VOLUMES $resolved:$resolved"
 fi
 export LSF_DOCKER_NETWORK=host LSF_DOCKER_IPC=host
 
-nextflow run "$project/main.nf" -entry FULL -profile washu \
+nextflow run "$project/main.nf" --entry FULL -profile washu \
     -params-file "$run_config" -ansi-log false -with-trace -with-report
 ```
+
+To preview the workflow without submitting tasks, append `-preview`. A preview does not test the containers or execute the analysis.
 
 Keep the driver alive until the workflow ends. When recovering, check that no previous master or child jobs are using the same paths before using `-resume`. Use fresh trace and report filenames on each restart.
 

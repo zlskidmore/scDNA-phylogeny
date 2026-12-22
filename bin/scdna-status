@@ -94,7 +94,7 @@ def row_status(row, idle):
 
 def read_log(log):
     jobs, cached = {}, {}
-    info = {'registered': set(), 'full': False,
+    info = {'registered': set(), 'full': False, 'preview': False,
             'draining': False, 'retries': set(),
             'trace': None, 'run': '?', 'end': None, 'start': None, 'scan': None}
     with log.open(errors='replace') as stream:
@@ -106,7 +106,9 @@ def read_log(log):
             if 'Starting process > FULL:' in line:
                 info['registered'].add(line.split('Starting process > ', 1)[1].strip())
             elif ' - $> nextflow ' in line:
-                info['full'] = bool(re.search(r'\s-entry[ =]+FULL(?:\s|$)', line))
+                info['full'] = bool(re.search(r'\s--?entry[ =]+FULL(?:\s|$)', line))
+            elif '* PREVIEW *' in line:
+                info['preview'] = True
             elif ' - Run name: ' in line:
                 info['run'] = line.split(' - Run name: ')[1].strip()
             elif 'Workflow started -- trace file: ' in line:
@@ -240,7 +242,9 @@ def report(root):
     if info['draining'] and not info['end']:
         status = 'FINISHING AFTER FAILURE'
     elif status == 'COMPLETED':
-        if total['FAIL']:
+        if info['preview']:
+            status = 'PREVIEW'
+        elif total['FAIL']:
             status = 'FAILED'
         elif total['RETRY']:
             status = 'COMPLETED WITH RETRIES'

@@ -20,7 +20,7 @@ workflow COUNT_HC_BULK {
     }
     if (params.tumor_bam) {
         bai = file("${inputPath}.bai", checkIfExists: true, glob: false)
-        tumor = Channel.value(tuple(tumorId, inputPath, bai))
+        tumor = channel.value(tuple(tumorId, inputPath, bai))
     } else {
         crai = file("${inputPath}.crai", checkIfExists: true, glob: false)
         fasta = reference[0]
@@ -30,8 +30,8 @@ workflow COUNT_HC_BULK {
     }
 
     // COUNT_SITES uses cell_id as the output basename. Keep roles independent of task order.
-    tumors = tumor.map { id, bam, bai -> tuple([cell_id: 'tumor'], bam, bai) }
-    normals = normal.map { id, bam, bai -> tuple([cell_id: 'normal'], bam, bai) }
+    tumors = tumor.map { _id, bam, bamIndex -> tuple([cell_id: 'tumor'], bam, bamIndex) }
+    normals = normal.map { _id, bam, bamIndex -> tuple([cell_id: 'normal'], bam, bamIndex) }
     requests = sites.map { path -> tuple('hc_bulk', path) }
     COUNT_SITES(requests, tumors.mix(normals), reference)
 

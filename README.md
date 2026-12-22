@@ -11,12 +11,12 @@ A Nextflow DSL2 workflow for reconstructing a donor’s cell lineage tree from s
 
 ## Quick start
 
-Use Nextflow 23.10.0 (`NXF_VER=23.10.0` with the standard launcher). For a fresh run, prepare indexed single-cell BAMs, matched bulk normal and tumor alignments, a filtered somatic VCF and hg38 resources. Follow the [input and WashU setup guide](docs/full.md) to configure the MT9 thresholds, create a private `full.json` and set `project` to the checkout directory.
+Use the `zlskidmore/nextflow:26.10.9` driver image with strict DSL2. See [WashU setup](docs/full.md#install-nextflow). For a fresh run, prepare indexed single-cell BAMs, matched bulk normal and tumor alignments, a filtered somatic VCF and hg38 resources. Follow the [input and WashU setup guide](docs/full.md) to configure the MT9 thresholds, create a private `full.json` and set `project` to the checkout directory.
 
-Run from a separate shared directory for each donor. Specify `-entry FULL` explicitly. Omitting it runs only Conbase normalization.
+Run from a separate shared directory for each donor. Use two dashes in `--entry FULL`. This pipeline parameter selects the named workflow in [main.nf](main.nf). Omitting it runs only Conbase normalization.
 
 ```bash
-nextflow run "$project/main.nf" -profile washu -entry FULL \
+nextflow run "$project/main.nf" -profile washu --entry FULL \
     -params-file full.json -ansi-log false -with-trace -with-report
 ```
 

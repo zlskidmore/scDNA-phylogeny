@@ -38,9 +38,14 @@ workflow CHECK {
 workflow FULL {
     CHECK()
 }
+workflow {
+    if (params.entry == 'CHECK') CHECK()
+    else if (params.entry == 'FULL') FULL()
+    else error "Unknown --entry: ${params.entry}"
+}
 EOF
 run_check() {
-    nextflow -c mock.config run check.nf -ansi-log false -entry "$1" --outdir "$2" "${@:3}" | tee "$2.log"
+    nextflow -c mock.config run check.nf -ansi-log false --entry "$1" --outdir "$2" "${@:3}" 2>&1 | tee "$2.log"
     grep -q 'received synthetic' "$2.log"
     test -f "$2/germline/demo_normal.snps.pass.dp6.vcf.gz"
     test -f "$2/germline/demo_normal.snps.pass.dp6.vcf.gz.tbi"

@@ -38,18 +38,18 @@ EOF
 printf '#!/bin/bash\nexec python3 "$@"\n' > mocks/python
 chmod +x mocks/*
 echo "process.beforeScript = 'export PATH=$PWD/mocks:\$PATH'" > mock.config
-nextflow -c mock.config run main.nf -entry HAPLOTYPECALLER --donor_id demo --samplesheet samples.csv --gvcf_dir saved --fasta "$d/ref.fa" --normal_vcf "$d/db.vcf.gz" -ansi-log false
+nextflow -c mock.config run main.nf --entry HAPLOTYPECALLER --donor_id demo --samplesheet samples.csv --gvcf_dir saved --fasta "$d/ref.fa" --normal_vcf "$d/db.vcf.gz" -ansi-log false
 calls=results/haplotypecaller/demo.hc.normalized.tsv
 diff <(printf 'B\nA\n') <(tail -n +2 "$calls" | cut -f5)
 echo libB > names; echo libA >> names
-nextflow -c mock.config run main.nf -entry SCAN2 --donor_id demo --scan2_objects saved --cell_names names -ansi-log false
+nextflow -c mock.config run main.nf --entry SCAN2 --donor_id demo --scan2_objects saved --cell_names names -ansi-log false
 test "$(wc -l < results/scan2/scan2.no_indels.refalt.list)" -eq 2
 
 mkdir relocated
 cp -R main.nf nextflow.config conf modules subworkflows bin assets relocated/
-nextflow -c mock.config run relocated/main.nf -entry SCAN2 --donor_id demo --scan2_objects saved --cell_names names -ansi-log false -resume > resume.log
+nextflow -c mock.config run relocated/main.nf --entry SCAN2 --donor_id demo --scan2_objects saved --cell_names names -ansi-log false -resume > resume.log 2>&1
 grep -q 'Cached process > .*SCAN2_RESCUE' resume.log
 grep -q 'Cached process > .*SCAN2_SITES' resume.log
 : > saved/libA/scan2_object.rda
-if nextflow -c mock.config run main.nf -entry SCAN2 --donor_id demo --scan2_objects saved --cell_names names -ansi-log false > invalid.log 2>&1; then exit 1; fi
+if nextflow -c mock.config run main.nf --entry SCAN2 --donor_id demo --scan2_objects saved --cell_names names -ansi-log false > invalid.log 2>&1; then exit 1; fi
 grep -q 'Empty SCAN2 object' invalid.log

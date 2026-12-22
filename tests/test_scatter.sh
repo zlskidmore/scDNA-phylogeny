@@ -43,7 +43,7 @@ MOCK
 chmod +x mocks/java
 echo "process.beforeScript = 'export PATH=$PWD/mocks:\$PATH'" > mock.config
 run_hc() {
-    nextflow -c mock.config run "$repo/main.nf" -entry HAPLOTYPECALLER -ansi-log false \
+    nextflow -c mock.config run "$repo/main.nf" --entry HAPLOTYPECALLER -ansi-log false \
         --donor_id demo --samplesheet "$PWD/cells.csv" --fasta "$PWD/ref.fa" "$@"
 }
 run_hc

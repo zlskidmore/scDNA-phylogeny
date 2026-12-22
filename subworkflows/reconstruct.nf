@@ -20,15 +20,15 @@ workflow RECONSTRUCT {
 
     main:
     // Only approved site sets enter the phylogeny. OR calls are independent.
-    requests = hcSites.map { tuple('hc4k', it) }
-        .mix(conbaseSites.map { tuple('conbase', it) },
-             scanSites.map { tuple('scan2', it) })
+    requests = hcSites.map { sitesFile -> tuple('hc4k', sitesFile) }
+        .mix(conbaseSites.map { sitesFile -> tuple('conbase', sitesFile) },
+             scanSites.map { sitesFile -> tuple('scan2', sitesFile) })
     COUNT_SITES(requests, cells, tuple(ref[0],ref[1]))
     paired = COUNT_SITES.out.paired
-    cb = paired.filter { it[0] == 'conbase' }.map { label, sites, counts -> tuple(sites, counts) }
-    hc = paired.filter { it[0] == 'hc4k' }.map { label, sites, counts -> tuple(sites, counts) }
-    sc = paired.filter { it[0] == 'scan2' }.map { label, sites, counts -> tuple(sites, counts) }
-    SCAN2_NORMALIZE(donor, scanSites, sc.map { sites, counts -> counts },
+    cb = paired.filter { row -> row[0] == 'conbase' }.map { _label, sites, counts -> tuple(sites, counts) }
+    hc = paired.filter { row -> row[0] == 'hc4k' }.map { _label, sites, counts -> tuple(sites, counts) }
+    sc = paired.filter { row -> row[0] == 'scan2' }.map { _label, sites, counts -> tuple(sites, counts) }
+    SCAN2_NORMALIZE(donor, scanSites, sc.map { _sites, counts -> counts },
         helperFiles(['sam_counts_to_var_presence.py', 'sam_var_presence_to_consensus_tsv.py']))
     CONSENSUS_OR(donor, conbaseCalls, hcCalls, SCAN2_NORMALIZE.out.calls,
         helperFiles(['consensus_or.py']))

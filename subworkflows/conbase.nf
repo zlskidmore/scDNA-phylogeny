@@ -16,7 +16,7 @@ workflow PREPARE_CALLER {
     READ_SAMPLESHEET(params.samplesheet, donor)
     cohort = READ_SAMPLESHEET.out.cells.toList().map { rows ->
         if (rows.size() < 2) error 'Conbase requires at least two cells'
-        tuple(donor, rows.collect { it[0] }, rows.collect { it[1] }, rows.collect { it[2] })
+        tuple(donor, rows.collect { row -> row[0] }, rows.collect { row -> row[1] }, rows.collect { row -> row[2] })
     }
     PREPARE_NORMAL_BAM(donor, params.normal_bam, params.cram, params.fasta)
     CONBASE_PREPARE(cohort, PREPARE_NORMAL_BAM.out.bam,
@@ -47,7 +47,7 @@ workflow COLLECT_EVIDENCE {
 
     emit:
     stats = CONBASE_STATS.out.stats
-    configured = PREPARE_CALLER.out.prepared.map { id, dir, manifest, names ->
+    configured = PREPARE_CALLER.out.prepared.map { id, dir, _manifest, _names ->
         tuple(id, dir)
     }
 }

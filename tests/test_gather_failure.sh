@@ -52,7 +52,7 @@ workflow CANCEL {
     LONG_JOB()
     ref = tuple(file('ref.fa'), file('ref.fa.fai'), file('ref.dict'))
     meta = [donor_id:'demo',cell_id:'A',sample_id:'A']
-    CELL_GVCFS(Channel.of(tuple(meta,file('a.bam'),file('a.bam.bai'))),ref)
+    CELL_GVCFS(channel.of(tuple(meta,file('a.bam'),file('a.bam.bai'))),ref)
     JOINT_HC('demo', CELL_GVCFS.out.calls, ref, file('normal.vcf.gz'))
 }
 
@@ -63,14 +63,20 @@ workflow MISSING_CELL {
 workflow GERMLINE {
     chrs = primaryChromosomes().reverse()
     if (params.chromosomes) chrs = chrs.drop(1)
-    calls = Channel.fromList(chrs).map { chr ->
+    calls = channel.fromList(chrs).map { chr ->
         tuple('demo',chr,file("${chr}.vcf.gz"),file("${chr}.vcf.gz.tbi"))
     }
     GATHER_GERMLINE(calls)
 }
+workflow {
+    if (params.entry == 'CANCEL') CANCEL()
+    else if (params.entry == 'MISSING_CELL') MISSING_CELL()
+    else if (params.entry == 'GERMLINE') GERMLINE()
+    else error "Unknown --entry: ${params.entry}"
+}
 EOF
 for chr in {1..22} X Y; do touch "chr$chr.vcf.gz" "chr$chr.vcf.gz.tbi"; done
-run() { nextflow run check.nf -ansi-log false -entry "$@"; }
+run() { nextflow run check.nf -ansi-log false --entry "$@"; }
 run GERMLINE > complete.log 2>&1 || { cat complete.log; exit 1; }
 test -s results/germline/demo_normal.vcf.gz
 if run GERMLINE --chromosomes incomplete > partial.log 2>&1; then exit 1; fi

@@ -28,11 +28,11 @@ def scanExecution() {
 }
 
 def scanCohort(metadata, bams, indexes) {
-    if (bams.any { !it.name.endsWith('.bam') || it.name.contains(' ') })
+    if (bams.any { inputFile -> !inputFile.name.endsWith('.bam') || inputFile.name.contains(' ') })
         error 'Use .bam filenames without spaces for the raw SCAN2 worker'
-    if (bams.collect { it.name }.toSet().size() != bams.size())
+    if (bams.collect { inputFile -> inputFile.name }.toSet().size() != bams.size())
         error 'SCAN2 needs unique BAM filenames'
-    tuple(metadata.collect { it.sample_id }, bams, indexes)
+    tuple(metadata.collect { sampleMeta -> sampleMeta.sample_id }, bams, indexes)
 }
 
 workflow SCAN2_INPUTS {
@@ -42,7 +42,7 @@ workflow SCAN2_INPUTS {
     main:
     READ_SAMPLESHEET(requiredFile('samplesheet'), donor)
     cells = READ_SAMPLESHEET.out.cells.toList().map { rows ->
-        scanCohort(rows.collect { it[0] }, rows.collect { it[1] }, rows.collect { it[2] })
+        scanCohort(rows.collect { row -> row[0] }, rows.collect { row -> row[1] }, rows.collect { row -> row[2] })
     }
     PREPARE_NORMAL_BAM(donor, params.normal_bam, params.cram, params.fasta)
     emit:
@@ -80,10 +80,10 @@ workflow SCAN2_CALLS {
     ref
 
     main:
-    scanCells = cohort.map { id, metadata, bams, indexes ->
+    scanCells = cohort.map { _id, metadata, bams, indexes ->
         scanCohort(metadata, bams, indexes)
     }
-    labels = scanCells.map { ids, bams, indexes -> ids.toSorted() }
+    labels = scanCells.map { ids, _bams, _indexes -> ids.toSorted() }
     if (params.scan2_objects) {
         objectRoot = requiredFile('scan2_objects')
         objects = labels.map { ids ->
@@ -91,7 +91,7 @@ workflow SCAN2_CALLS {
         }
     } else {
         RUN_SCAN2(donor, scanCells, normal, ref, requiredFile('scan2_resources'), scanExecution())
-        objects = RUN_SCAN2.out.objects.map { paths -> paths.sort { it.parent.name } }
+        objects = RUN_SCAN2.out.objects.map { paths -> paths.sort { objectFile -> objectFile.parent.name } }
     }
     SCAN2_RESCUE(donor, objects, labels)
     SCAN2_SITES(SCAN2_RESCUE.out.rescued, helperFiles(['sam_extract_scan2_wrescue_sites.py']))

@@ -13,7 +13,7 @@ workflow PREPARE_NORMAL_BAM {
     if (bam_path) {
         existing = file(bam_path, checkIfExists: true, glob: false)
         bai = file("${existing}.bai", checkIfExists: true, glob: false)
-        alignment = Channel.value(tuple(sample_id, existing, bai))
+        alignment = channel.value(tuple(sample_id, existing, bai))
     } else {
         if (!cram_path || !fasta_path) {
             error 'Provide --normal_bam or both --cram and --fasta'

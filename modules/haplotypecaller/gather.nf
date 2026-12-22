@@ -10,7 +10,7 @@ process SC_GATHER_GVCFS {
     tuple val(meta), path("${meta.cell_id}.hc.g.vcf.gz"), path("${meta.cell_id}.hc.g.vcf.gz.tbi"), emit: gvcf
 
     script:
-    def inputs = parts.collect { "-I \"${it}\"" }.join(' ')
+    def inputs = parts.collect { inputFile -> "-I \"${inputFile}\"" }.join(' ')
     def result = "${meta.cell_id}.hc.g.vcf.gz"
     """
     java -Xmx4g -jar /gatk/gatk-package-4.6.1.0-local.jar GatherVcfs \\

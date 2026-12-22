@@ -57,7 +57,7 @@ workflow {
     normal = tuple('demo', file('normal.bam'),file('normal.bam.bai'))
     CHECK_NORMAL_SAMPLE(normal[1], params.normal_sample ?: 'demo_normal')
     checked = CHECK_NORMAL_SAMPLE.out.map { normal }
-    GERMLINE_HAPLOTYPECALLER(checked, ref, Channel.of('chr1','chr2'))
+    GERMLINE_HAPLOTYPECALLER(checked, ref, channel.of('chr1','chr2'))
     cells = tuple(['A'],[file('cell.bam')],[file('cell.bam.bai')])
     START_SCAN2('demo', cells, checked, ref, file('resources'), scanExecution(), file('scan2_worker.sh'), [])
 }
@@ -104,7 +104,7 @@ EOF
 chmod +x mocks/java
 sed -i.bak "s|    java |    $PWD/mocks/java |" modules/haplotypecaller/{call,gather}.nf
 for mode in whole scatter; do
-    nextflow -c local.config run main.nf -profile washu -entry HAPLOTYPECALLER -ansi-log false \
+    nextflow -c local.config run main.nf -profile washu --entry HAPLOTYPECALLER -ansi-log false \
         --fasta "$PWD/ref.fa" --samplesheet cells.csv --donor_id demo --sc_hc_mode "$mode" \
         --outdir "$mode" > "$mode.log" 2>&1 || { tail -30 "$mode.log"; exit 1; }
     test -s "$mode/haplotypecaller/gvcf/A.hc.g.vcf.gz"
@@ -120,7 +120,7 @@ Path('conbase').mkdir()
 for name in ('Params.py', 'cell_names.txt', 'bam_path_file.run.tsv'):
     Path(name).touch()
 PY
-if nextflow -c local.config run main.nf -entry FULL -profile washu -ansi-log false \
+if nextflow -c local.config run main.nf --entry FULL -profile washu -ansi-log false \
     --donor_id demo --normal_bam "$PWD/normal.bam" --normal_sample wrong --samplesheet cells.csv \
     --bulk_sites bulk.tsv --hc4k_sites hc.tsv --fasta "$PWD/ref.fa" --dbsnp db.vcf.gz \
     --scan2_resources "$PWD/resources" > full.log 2>&1; then exit 1; fi

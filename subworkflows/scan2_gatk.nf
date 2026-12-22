@@ -49,26 +49,26 @@ workflow SCAN2_GATK_CALLS {
         def names = ids + [(params.normal_sample ?: normalId).toString()]
         def paths = bams + [bam]
         def bais = indexes + [bai]
-        if (names.toSet().size() != names.size() || !names.every { it ==~ /[A-Za-z0-9][A-Za-z0-9_.-]*/ })
+        if (names.toSet().size() != names.size() || !names.every { cellId -> cellId ==~ /[A-Za-z0-9][A-Za-z0-9_.-]*/ })
             error 'Expected distinct SCAN2 sample IDs including the normal'
-        if (paths*.name.toSet().size() != paths.size() || paths.any { it.name.contains("'") })
+        if (paths*.name.toSet().size() != paths.size() || paths.any { inputFile -> inputFile.name.contains("'") })
             error 'Expected distinct SCAN2 BAM basenames without single quotes'
         def order = names.indices.toList().sort { a,b -> names[a] <=> names[b] }
-        tuple(order.collect { names[it] }, order.collect { paths[it] }, order.collect { bais[it] })
+        tuple(order.collect { pos -> names[pos] }, order.collect { pos -> paths[pos] }, order.collect { pos -> bais[pos] })
     }.first()
 
-    jobs = Channel.fromList(chunks).flatMap { i -> [1,60].collect { mq -> tuple(mq, i, regions[i-1]) } }
+    jobs = channel.fromList(chunks).flatMap { i -> [1,60].collect { mq -> tuple(mq, i, regions[i-1]) } }
     SCAN2_GATK_SCATTER(jobs, alignments, reference, dbFiles)
     ordered = SCAN2_GATK_SCATTER.out.groupTuple().map { mq, numbers, vcfs, indexes ->
         def order = numbers.indices.toList().sort { a,b -> numbers[a] <=> numbers[b] }
-        if (order.collect { numbers[it] } != chunks) error "Incomplete SCAN2 shards for MQ${mq}"
-        tuple(mq, order.collect { vcfs[it] }, order.collect { indexes[it] })
+        if (order.collect { pos -> numbers[pos] } != chunks) error "Incomplete SCAN2 shards for MQ${mq}"
+        tuple(mq, order.collect { pos -> vcfs[pos] }, order.collect { pos -> indexes[pos] })
     }
     SCAN2_GATK_GATHER(ordered, reference)
 
     emit:
-    files = SCAN2_GATK_GATHER.out.flatMap { mq, vcf, idx -> [vcf, idx] }.collect().map { paths ->
+    files = SCAN2_GATK_GATHER.out.flatMap { _mq, vcf, idx -> [vcf, idx] }.collect().map { paths ->
         if (paths.size() != 4) error 'Expected both SCAN2 VCFs and indexes'
-        paths.sort { it.name }
+        paths.sort { inputFile -> inputFile.name }
     }
 }

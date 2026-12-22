@@ -13,7 +13,7 @@ process CONBASE_PREPARE {
     path 'Params.py', emit: params_file
 
     script:
-    ids = metadata.collect { it.cell_id }.join(' ')
+    ids = metadata.collect { cellMeta -> cellMeta.cell_id }.join(' ')
     """
     python3 prepare_conbase.py ${ids}
     """

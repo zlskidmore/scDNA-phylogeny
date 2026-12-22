@@ -1,7 +1,9 @@
 process CONBASE_ANALYZE {
     tag "${donor_id}"
-    publishDir "${params.outdir}/conbase/${task.process.tokenize(':').last().startsWith('HET_') ? 'het' : 'calls'}", mode: 'copy', saveAs: { n ->
-        task.ext.curated && (!n.endsWith('.tsv')) ? null : file(n).name
+    publishDir "${params.outdir}/conbase", mode: 'copy', saveAs: { name ->
+        def folder = task.process.tokenize(':').last().startsWith('HET_') ? 'het' : 'calls'
+        if (task.ext.curated && !name.endsWith('.tsv')) return null
+        "${folder}/${file(name).name}"
     }
 
     input:

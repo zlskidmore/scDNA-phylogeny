@@ -1,6 +1,9 @@
 process CONBASE_STATS {
     tag "${donor_id}"
-    publishDir "${params.outdir}/conbase/${task.process.tokenize(':').last().startsWith('HET_') ? 'het' : 'calls'}", mode: 'copy', saveAs: { name -> file(name).name }
+    publishDir "${params.outdir}/conbase", mode: 'copy', saveAs: { name ->
+        def folder = task.process.tokenize(':').last().startsWith('HET_') ? 'het' : 'calls'
+        "${folder}/${file(name).name}"
+    }
 
     input:
     tuple val(donor_id), path(configured), path(manifest), path(names)

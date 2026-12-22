@@ -36,10 +36,10 @@ process LONG_JOB {
 }
 
 workflow RUN {
-    labels = Channel.of('hc4k','conbase')
-    late = params.cancel ? LONG_JOB() : Channel.of('scan2')
-    requests = labels.mix(late).map { tuple(it, file('sites.tsv')) }
-    cells = Channel.of('A','B').map { id ->
+    labels = channel.of('hc4k','conbase')
+    late = params.cancel ? LONG_JOB() : channel.of('scan2')
+    requests = labels.mix(late).map { label -> tuple(label, file('sites.tsv')) }
+    cells = channel.of('A','B').map { id ->
         tuple([cell_id:id], file("${id}.bam"), file("${id}.bam.bai"))
     }
     COUNT_SITES(requests, cells, tuple(file('ref.fa'),file('ref.fa.fai')))
@@ -48,8 +48,8 @@ workflow RUN {
 }
 
 workflow BULK {
-    requests = Channel.value(tuple('hc_bulk',file('sites.tsv')))
-    cells = Channel.of('A','B').map { id ->
+    requests = channel.value(tuple('hc_bulk',file('sites.tsv')))
+    cells = channel.of('A','B').map { id ->
         tuple([cell_id:id], file("${id}.bam"), file("${id}.bam.bai"))
     }
     COUNT_SITES(requests, cells, tuple(file('ref.fa'),file('ref.fa.fai')))
@@ -63,8 +63,15 @@ workflow MISSING {
 workflow DUPLICATE {
     CHECK_RECOUNT(['hc4k'], ['A','B'], [['hc4k',['A','A']]], ['hc4k'])
 }
+workflow {
+    if (params.entry == 'RUN') RUN()
+    else if (params.entry == 'BULK') BULK()
+    else if (params.entry == 'MISSING') MISSING()
+    else if (params.entry == 'DUPLICATE') DUPLICATE()
+    else error "Unknown --entry: ${params.entry}"
+}
 EOF
-run() { nextflow run check.nf -ansi-log false -entry "$@"; }
+run() { nextflow run check.nf -ansi-log false --entry "$@"; }
 run RUN --cancel false > success.log 2>&1 || { cat success.log; exit 1; }
 for label in hc4k conbase scan2; do
     grep -Fxq "paired $label sites.tsv $label" success.log

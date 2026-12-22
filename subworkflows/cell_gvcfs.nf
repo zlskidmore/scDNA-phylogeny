@@ -11,8 +11,8 @@ def cellRegions(dict) {
     dict.eachLine { line ->
         if (line.startsWith('@SQ\t')) {
             def fields = line.split('\t')
-            def name = fields.find { it.startsWith('SN:') }?.substring(3)
-            def length = fields.find { it.startsWith('LN:') }?.substring(3)
+            def name = fields.find { field -> field.startsWith('SN:') }?.substring(3)
+            def length = fields.find { field -> field.startsWith('LN:') }?.substring(3)
             if (!name || !(length ==~ /[1-9][0-9]*/) || !seen.add(name))
                 error "Invalid reference dictionary entry: ${line}"
             def single = name in primary
@@ -43,14 +43,14 @@ workflow CELL_GVCFS {
     main:
     if (params.gvcf_dir) {
         dir = requiredFile('gvcf_dir')
-        calls = cells.map { meta, bam, bai -> savedGvcf(dir, meta) }
+        calls = cells.map { meta, _bam, _bai -> savedGvcf(dir, meta) }
     } else {
         if (!(params.sc_hc_mode in ['scatter', 'whole']))
             error 'Choose --sc_hc_mode scatter or whole'
         scatter = params.sc_hc_mode == 'scatter'
         regions = scatter ? cellRegions(ref[2]) : [[number: 0, bed: []]]
         helpers = helperFiles(['check_gvcf.sh'])
-        jobs = cells.combine(Channel.fromList(regions))
+        jobs = cells.combine(channel.fromList(regions))
         SC_HAPLOTYPECALLER(jobs, ref, helpers)
         if (scatter) {
             ordered = SC_HAPLOTYPECALLER.out.gvcf
@@ -58,17 +58,17 @@ workflow CELL_GVCFS {
                 .map { meta, numbers, files, indexes ->
                     if (numbers.sort(false) != regions*.number)
                         error "Incomplete or duplicate GVCF shards for ${meta.cell_id}"
-                    def order = regions.collect { numbers.indexOf(it.number) }
-                    tuple(meta, order.collect { files[it] }, order.collect { indexes[it] })
+                    def order = regions.collect { region -> numbers.indexOf(region.number) }
+                    tuple(meta, order.collect { pos -> files[pos] }, order.collect { pos -> indexes[pos] })
                 }
             SC_GATHER_GVCFS(ordered, helpers)
             gathered = SC_GATHER_GVCFS.out.gvcf
             // Gather each cell promptly, but release only a complete cohort.
-            CHECK_SCATTER(cells.map { it[0].cell_id }.toList(),
-                          gathered.map { it[0].cell_id }.toList())
-            calls = gathered.combine(CHECK_SCATTER.out).map { meta, g, idx, ok -> tuple(meta, g, idx) }
+            CHECK_SCATTER(cells.map { row -> row[0].cell_id }.toList(),
+                          gathered.map { row -> row[0].cell_id }.toList())
+            calls = gathered.combine(CHECK_SCATTER.out).map { meta, g, idx, _ok -> tuple(meta, g, idx) }
         } else {
-            calls = SC_HAPLOTYPECALLER.out.gvcf.map { meta, number, gvcf, index ->
+            calls = SC_HAPLOTYPECALLER.out.gvcf.map { meta, _number, gvcf, index ->
                 tuple(meta, gvcf, index)
             }
         }

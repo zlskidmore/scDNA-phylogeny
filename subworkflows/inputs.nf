@@ -1,8 +1,5 @@
-import java.nio.file.Files
-import java.security.MessageDigest
-
 def primaryChromosomes() {
-    (1..22).collect { 'chr' + it } + ['chrX', 'chrY']
+    (1..22).collect { number -> 'chr' + number } + ['chrX', 'chrY']
 }
 
 def donorId() {
@@ -37,7 +34,7 @@ def referenceFiles() {
 
 def mt9Limits() {
     def limits = [:]
-    for (field in ['tumor_depth', 'normal_depth', 'tumor_vaf', 'normal_vaf']) {
+    ['tumor_depth', 'normal_depth', 'tumor_vaf', 'normal_vaf'].each { field ->
         def key = 'hc_mt9_max_' + field
         def value = params[key]?.toString()
         if (field.endsWith('depth')) {
@@ -60,22 +57,24 @@ def recountReference() {
 def helperFiles(names, folder = 'bin') {
     names.collect { name ->
         def source = file("${projectDir}/${folder}/${name}", checkIfExists: true, glob: false)
-        def content = Files.readAllBytes(source)
-        def digest = MessageDigest.getInstance('SHA-256').digest(content).encodeHex().toString()
-        def dir = Files.createDirectories(workflow.workDir.resolve('.helpers').resolve(digest))
+        def content = java.nio.file.Files.readAllBytes(source)
+        def digest = java.security.MessageDigest.getInstance('SHA-256').digest(content).encodeHex().toString()
+        def dir = java.nio.file.Files.createDirectories(workflow.workDir.resolve('.helpers').resolve(digest))
         def target = dir.resolve(name)
-        if (!Files.exists(target)) {
-            def tmp = Files.createTempFile(dir, 'copy-', '.tmp')
+        if (!java.nio.file.Files.exists(target)) {
+            def tmp = java.nio.file.Files.createTempFile(dir, 'copy-', '.tmp')
             try {
-                Files.write(tmp, content)
-                Files.move(tmp, target)
-            } catch (java.nio.file.FileAlreadyExistsException ignored) {
+                java.nio.file.Files.write(tmp, content)
+                java.nio.file.Files.move(tmp, target)
+            } catch (java.nio.file.FileAlreadyExistsException _ignored) {
                 // A concurrent launch may have staged the identical helper first.
-            } finally {
-                Files.deleteIfExists(tmp)
+                java.nio.file.Files.deleteIfExists(tmp)
+            } catch (Throwable failure) {
+                java.nio.file.Files.deleteIfExists(tmp)
+                throw failure
             }
         }
-        if (!Arrays.equals(content, Files.readAllBytes(target)))
+        if (!Arrays.equals(content, java.nio.file.Files.readAllBytes(target)))
             error "Helper snapshot differs from ${name}: ${target}"
         target
     }

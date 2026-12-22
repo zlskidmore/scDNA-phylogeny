@@ -8,15 +8,15 @@ workflow GATHER_GERMLINE {
 
     main:
     primary = primaryChromosomes()
-    CHECK_SCATTER(primary, calls.map { it[1] }.toList())
+    CHECK_SCATTER(primary, calls.map { row -> row[1] }.toList())
     ordered = calls.groupTuple(size: primary.size()).combine(CHECK_SCATTER.out)
-        .map { donor, chromosomes, vcfs, indexes, ok ->
+        .map { donor, chromosomes, vcfs, indexes, _ok ->
             if (chromosomes.size() != primary.size() || !chromosomes.containsAll(primary)) {
                 error "Expected one VCF per primary chromosome for ${donor}"
             }
             // Apply the same permutation to both lists, regardless of task finish order.
-            positions = primary.collect { chromosomes.indexOf(it) }
-            tuple(donor, positions.collect { vcfs[it] }, positions.collect { indexes[it] })
+            def positions = primary.collect { chromosome -> chromosomes.indexOf(chromosome) }
+            tuple(donor, positions.collect { pos -> vcfs[pos] }, positions.collect { pos -> indexes[pos] })
         }
     GERMLINE_CONCAT_VCF(ordered)
 
