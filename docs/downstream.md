@@ -5,7 +5,7 @@ On WashU, start each independent run in a fresh directory on shared storage. Kee
 Use a private JSON parameter file for repeated runs. Its keys are the parameter names below without leading dashes. Give file inputs absolute paths. For example, after setting `project` to the checkout on WashU, run
 
 ```bash
-nextflow run "$project/main.nf" -profile washu -entry CHECKPOINTS \
+nextflow run "$project/main.nf" -profile washu --entry CHECKPOINTS \
     -params-file /path/to/private.json -with-trace -ansi-log false
 ```
 
@@ -32,7 +32,7 @@ Five single-cell quality filters precede PASS selection. Subtraction uses positi
 To run just this branch with an existing normal-subtracted VCF, use
 
 ```bash
-nextflow run "$project/main.nf" -entry HC_CANDIDATES -profile washu \
+nextflow run "$project/main.nf" --entry HC_CANDIDATES -profile washu \
     --donor_id example --subtracted_vcf /path/to/subtracted.vcf.gz
 ```
 
@@ -43,7 +43,7 @@ Under `haplotypecaller/master_table/`, the file `<donor>.hc_candidates.tsv` cont
 Use the four-column candidate site list before MT9 selection. Run in a separate directory per donor.
 
 ```bash
-nextflow run "$project/main.nf" -profile washu -entry HC_BULK_COUNTS \
+nextflow run "$project/main.nf" -profile washu --entry HC_BULK_COUNTS \
     --donor_id example --hc_sites /path/to/example.hc_sites.tsv \
     --normal_bam /path/to/normal.bam --tumor_bam /path/to/tumor.bam \
     --fasta /path/to/reference.fa -with-trace
@@ -60,7 +60,7 @@ The historical interval list and both count tables matched byte for byte when re
 `FULL` builds the table automatically when supplied with a tumor alignment. To reuse saved candidates and counts without recalling or recounting variants, run
 
 ```bash
-nextflow run "$project/main.nf" -profile washu -entry HC_MASTER_TABLE \
+nextflow run "$project/main.nf" -profile washu --entry HC_MASTER_TABLE \
     --donor_id example --hc_candidates /path/to/example.hc_candidates.tsv \
     --tumor_counts /path/to/tumor.counts --normal_counts /path/to/normal.counts
 ```
@@ -74,7 +74,7 @@ Historical replay from the archived filtered HC VCF and both bulk bam-readcount 
 Run on the workflow's 19-column master TSV. Set the four inclusive maxima for this analysis. Depths are positive integers and VAFs are fractions from 0 to 1. There are no default thresholds.
 
 ```bash
-nextflow run "$project/main.nf" -profile washu -entry HC_MT9 \
+nextflow run "$project/main.nf" -profile washu --entry HC_MT9 \
     --donor_id "$donor" --hc_master_table "$master" \
     --hc_mt9_blacklist "$blacklist" \
     --hc_mt9_max_tumor_depth "$tumor_depth" --hc_mt9_max_normal_depth "$normal_depth" \
@@ -88,7 +88,7 @@ The reconstructed rules reproduced 85,968 retained rows across six archived anal
 ### HC normal annotation
 
 ```bash
-nextflow run "$project/main.nf" -profile washu -entry HC_NORMAL_ANNOTATION \
+nextflow run "$project/main.nf" -profile washu --entry HC_NORMAL_ANNOTATION \
     --donor_id "$donor" --hc_mt9 "$mt9" --normal_bam "$normal" --fasta "$fasta"
 ```
 
@@ -109,7 +109,7 @@ Supply `donor_id`, `samplesheet`, `normal_bam` or `cram`, `fasta` and `scan2_res
 **Local Docker** runs Snakemake inside one Linux AMD64 container without LSF. Use a dedicated machine with enough memory and disk for the full analysis. The local CPU budget defaults to four and is independent of the WashU job limit. It does not impose a memory limit. This profile covers the standalone SCAN2 entry points only. The integrated `FULL` workflow still uses WashU.
 
 ```bash
-nextflow run "$project/main.nf" -entry SCAN2_MASTER -profile scan2_docker \
+nextflow run "$project/main.nf" --entry SCAN2_MASTER -profile scan2_docker \
     -params-file scan2.json --scan2_local_cpus 4
 ```
 
@@ -122,7 +122,7 @@ Keep `--scan2_gatk native` (default) for historical reproduction. `SCAN2_MASTER`
 First run one interval on the historical alignments. Use the same FASTA, dbSNP, interval BED, samplesheet and indexed normal as the native run. Set `normal_sample` to the normal BAM's SM if it differs from `<donor_id>_normal`. Keep the existing WashU shared mounts. The following entry point stops after gathering, without launching Snakemake.
 
 ```bash
-nextflow run "$project/main.nf" -profile washu -entry SCAN2_GATK \
+nextflow run "$project/main.nf" -profile washu --entry SCAN2_GATK \
     -params-file "$run_config" --scan2_chunk 1 --outdir check-scan2 -with-trace
 ```
 
@@ -144,7 +144,7 @@ After full VCF comparison, run `SCAN2_MASTER` with `--scan2_gatk nextflow` to va
 For local Docker, set `project` to the checkout directory and use Nextflow and an AMD64 runtime supporting AVX. The `sequoia_docker` profile covers Sequoia and its matrix preparation steps only. Use `-profile washu` instead for LSF.
 
 ```bash
-nextflow run "$project/main.nf" -entry SEQUOIA -profile sequoia_docker \
+nextflow run "$project/main.nf" --entry SEQUOIA -profile sequoia_docker \
     --donor_id example \
     --nr /path/to/3callersnobulk_totaldepth.tsv \
     --nv /path/to/3callersnobulk_variantdepth.tsv
@@ -155,5 +155,7 @@ Use matching tab-separated matrices with a header of cell IDs and rows beginning
 Both profiles use the digest pinned in `nextflow.config` for [zlskidmore/sequoia:29a62df](https://github.com/zlskidmore/bio-containers/tree/main/sequoia). The image supplies R 4.5.3, the upstream script, treemut and MPBoot. The workflow sets `--min_cov=5`, `--germline_cutoff=1` and `--min_clonal_mut=20` to preserve the lab settings. The upstream default for the last option is 35. Remove the old `phylogeny_script`, `mpboot` and `r_libs` keys from private parameter files. No R module, local R library or THPC mount is needed for this step.
 
 ## Validation boundary
+
+Nextflow 26.10.9 passed strict lint, synthetic local tests and a WashU `FULL` preview. These checks cover orchestration. A real end-to-end comparison on this version remains outstanding.
 
 The historical 14-cell replay with the earlier WashU R environment reproduced the three caller tables, 94,211 OR calls, the 23,836-site NR/NV pair, 22,312 filtered sites and 18,452 branch assignments. Tree topology and branch lengths matched. Bootstrap labels varied. These checks started at saved caller and count checkpoints. New-donor MT9 generation, caller-specific site set selection and matched bulk exclusion data require separate provenance. These checks do not establish equivalence between scattered and whole-genome GVCFs or validate a fresh end-to-end run.

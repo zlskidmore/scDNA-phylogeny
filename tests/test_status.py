@@ -38,6 +38,15 @@ class StatusTest(unittest.TestCase):
                                        env=dict(os.environ, PATH=str(self.root)),
                                        universal_newlines=True)
 
+    def test_strict_preview_is_not_a_completed_analysis(self):
+        self.log.write_text(
+            'Dec-20 12:00:00.000 [main] DEBUG nextflow.cli.Launcher - $> nextflow run main.nf --entry FULL -preview\n'
+            'INFO nextflow.cli.CmdRun - * PREVIEW * null [example]\n'
+            'Execution complete -- Goodbye\n')
+        out = self.snapshot()
+        self.assertIn('PREVIEW', out.splitlines()[0])
+        self.assertIn('SEQUOIA_TREE', out)
+
     def test_resume_and_scoped_batch(self):
         bjobs = self.root / 'bjobs'
         bjobs.write_text('#!/bin/sh\n[ "$*" = "-noheader -o jobid stat 11 12" ] || exit 1\n'

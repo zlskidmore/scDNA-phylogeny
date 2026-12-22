@@ -11,10 +11,11 @@ process CHECK_RECOUNT {
     val verified
 
     exec:
+    def observedLabels = groups.collect { row -> row[0] }
     if (!labels || labels.toSet().size() != labels.size() ||
-        labels.toSorted() != groups.collect { it[0] }.toSorted() ||
+        labels.toSorted() != observedLabels.toSorted() ||
         labels.toSorted() != tables.toSorted()) {
-        throw new IllegalStateException("Incomplete or duplicate recount labels. Expected ${labels}, received groups ${groups.collect { it[0] }} and tables ${tables}")
+        throw new IllegalStateException("Incomplete or duplicate recount labels. Expected ${labels}, received groups ${observedLabels} and tables ${tables}")
     }
     groups.each { label, observed ->
         if (!cells || cells.toSet().size() != cells.size() || cells.toSorted() != observed.toSorted()) {

@@ -19,13 +19,17 @@ workflow COUNT_SITES {
     // Channel closure during finish can leave either join unmatched. Check
     // completeness in a task so a mismatch cannot abort unrelated work.
     matched = requests.join(COUNT_TABLES.out, failOnMismatch: false)
-    CHECK_RECOUNT(requests.map { it[0] }.toList(),
-        cells.map { it[0].cell_id }.toList(),
-        grouped.map { label, files -> tuple(label, files.collect { it.baseName }) }.toList(),
-        COUNT_TABLES.out.map { it[0] }.toList())
-    verified = matched.combine(CHECK_RECOUNT.out).map { label, sites, dir, ok -> tuple(label, sites, dir) }
+    expectedLabels = requests.map { label, _sites -> label }.toList()
+    expectedCells = cells.map { meta, _bam, _index -> meta.cell_id }.toList()
+    observedCells = grouped.map { label, files ->
+        tuple(label, files.collect { countFile -> countFile.baseName })
+    }.toList()
+    tableLabels = COUNT_TABLES.out.map { label, _dir -> label }.toList()
+    CHECK_RECOUNT(expectedLabels, expectedCells, observedCells, tableLabels)
+
+    verified = matched.combine(CHECK_RECOUNT.out).map { label, sites, dir, _ok -> tuple(label, sites, dir) }
 
     emit:
     paired = verified
-    counts = verified.map { label, sites, dir -> tuple(label, dir) }
+    counts = verified.map { label, _sites, dir -> tuple(label, dir) }
 }

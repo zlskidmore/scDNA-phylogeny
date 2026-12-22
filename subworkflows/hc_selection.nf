@@ -17,7 +17,7 @@ workflow HC_SELECTION {
 
     main:
     runMt9 = [params.hc_mt9_blacklist, params.hc_mt9_max_tumor_depth, params.hc_mt9_max_normal_depth,
-              params.hc_mt9_max_tumor_vaf, params.hc_mt9_max_normal_vaf].any { it != null }
+              params.hc_mt9_max_tumor_vaf, params.hc_mt9_max_normal_vaf].any { limit -> limit != null }
     if (runMt9 && !params.tumor_bam && !params.tumor_cram)
         error 'MT9 in FULL requires --tumor_bam or --tumor_cram'
     if (!runMt9 && !params.hc_annotated && !params.hc4k_sites)
@@ -30,7 +30,7 @@ workflow HC_SELECTION {
     JOINT_HC(donor, CELL_GVCFS.out.calls, ref, normalVcf)
     if (params.tumor_bam || params.tumor_cram) {
         COUNT_HC_BULK(donor, JOINT_HC.out.candidate_sites, normal, tuple(ref[0], ref[1]))
-        bulkCounts = COUNT_HC_BULK.out.counts.map { label, dir ->
+        bulkCounts = COUNT_HC_BULK.out.counts.map { _label, dir ->
             tuple(dir.resolve('tumor.counts'), dir.resolve('normal.counts'))
         }
         BUILD_HC_MASTER_TABLE(donor, JOINT_HC.out.candidates, bulkCounts,
@@ -42,7 +42,7 @@ workflow HC_SELECTION {
     }
     // Preserve the existing checkpoint priority when replaying a historical run.
     if (params.hc4k_sites && !params.hc_annotated) {
-        hcSites = Channel.value(requiredFile('hc4k_sites'))
+        hcSites = channel.value(requiredFile('hc4k_sites'))
     } else {
         if (params.hc_annotated) {
             annotated = requiredFile('hc_annotated')

@@ -19,6 +19,7 @@
 ## Implementation
 
 - Use Nextflow DSL2 with one process per module under the relevant analysis directory. Keep orchestration in main.nf and reusable helper scripts in bin/.
+- Target Nextflow 26.10.9 with the strict parser. Run `nextflow lint .` and use `--entry` for named analyses. Keep the dispatcher and examples in sync.
 - Target WashU LSF first. Keep queue, container runtime and cluster settings in conf/washu.config. Pin software versions and declare file inputs and outputs explicitly.
 - Let Nextflow submit ordinary tasks. Review SCAN2 separately because its current Snakemake workflow submits LSF jobs internally.
 - Avoid hardcoded donor IDs and institutional paths in tracked files. Defer cloud profiles until needed.

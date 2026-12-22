@@ -14,13 +14,13 @@ workflow JOINT_HC {
     // an empty list that would raise a second error while other tasks finish.
     collected = calls.collect(flat: false)
     sampleMap = collected.map { rows ->
-        rows.collect { meta, g, idx -> "${meta.sample_id ?: meta.cell_id}:${meta.cell_id}" }.sort()
+        rows.collect { meta, _g, _idx -> "${meta.sample_id ?: meta.cell_id}:${meta.cell_id}" }.sort()
     }
     cohort = collected.map { rows ->
         if (rows.size() < 2) error 'Joint calling needs at least two distinct cells'
-        def ordered = rows.toSorted { it[0].cell_id }
-        tuple(donor, ordered.collect { it[1] }, ordered.collect { it[2] },
-              ordered.collect { it[0].sample_id ?: it[0].cell_id })
+        def ordered = rows.toSorted { row -> row[0].cell_id }
+        tuple(donor, ordered.collect { row -> row[1] }, ordered.collect { row -> row[2] },
+              ordered.collect { row -> row[0].sample_id ?: row[0].cell_id })
     }
     HC_COMBINE(cohort, reference, helperFiles(['check_gvcf.sh']))
     HC_GENOTYPE(HC_COMBINE.out, reference)

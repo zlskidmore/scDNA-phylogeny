@@ -13,7 +13,7 @@ process SCAN2_GATK_SCATTER {
 
     script:
     prefix = "hc_raw.mmq${mq}_chunk${chunk}"
-    def inputs = bams.collect { "-I '${it}'" }.join(' ')
+    def inputs = bams.collect { inputFile -> "-I '${inputFile}'" }.join(' ')
     """
     export PATH="/miniconda3/envs/scan2/bin:\$PATH" OPENBLAS_NUM_THREADS=1
     unset JAVA_HOME

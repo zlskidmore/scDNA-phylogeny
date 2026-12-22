@@ -68,7 +68,7 @@ workflow GERMLINE {
     }
 
     primary = primaryChromosomes()
-    chromosomes = params.chromosomes == null ? primary : params.chromosomes.toString().split(',', -1).collect { it.trim() }
+    chromosomes = params.chromosomes == null ? primary : params.chromosomes.toString().split(',', -1).collect { line -> line.trim() }
     if (!primary.containsAll(chromosomes) || chromosomes.toSet().size() != chromosomes.size()) {
         error 'Choose distinct chromosomes from chr1 to chr22, chrX and chrY'
     }
@@ -81,7 +81,7 @@ workflow GERMLINE {
     dbsnp = fullRun ? dbsnpReference() : null
     CHECK_NORMAL_SAMPLE(cram, params.normal_sample ?: "${donor}_normal")
     checked = CHECK_NORMAL_SAMPLE.out.map { sample }
-    calls = GERMLINE_HAPLOTYPECALLER(checked, reference, Channel.fromList(chromosomes))
+    calls = GERMLINE_HAPLOTYPECALLER(checked, reference, channel.fromList(chromosomes))
     if (fullRun) {
         GATHER_GERMLINE(calls)
         GERMLINE_FILTERING(GATHER_GERMLINE.out.normal, dbsnp)
@@ -96,9 +96,9 @@ workflow GERMLINE_CONCAT {
     }
     dir = file(params.vcf_dir, checkIfExists: true, glob: false)
     legacy = !dir.resolve("${donor}.chr1.hc.vcf.gz").exists()
-    calls = Channel.fromList(primaryChromosomes()).map { chr ->
-        stem = legacy ? chr.substring(3) : "${donor}.${chr}"
-        vcf = file("${dir}/${stem}.hc.vcf.gz", checkIfExists: true, glob: false)
+    calls = channel.fromList(primaryChromosomes()).map { chr ->
+        def stem = legacy ? chr.substring(3) : "${donor}.${chr}"
+        def vcf = file("${dir}/${stem}.hc.vcf.gz", checkIfExists: true, glob: false)
         tuple(donor, chr, vcf, file("${vcf}.tbi", checkIfExists: true, glob: false))
     }
     GATHER_GERMLINE(calls)
@@ -149,13 +149,13 @@ workflow HC_JOINT {
     dir = requiredFile('gvcf_dir')
     if (params.samplesheet) {
         READ_SAMPLESHEET(requiredFile('samplesheet'), donor)
-        calls = READ_SAMPLESHEET.out.cells.map { meta, bam, bai -> savedGvcf(dir, meta) }
+        calls = READ_SAMPLESHEET.out.cells.map { meta, _bam, _bai -> savedGvcf(dir, meta) }
     } else {
-        ids = requiredFile('cell_names').readLines().collect { it.trim() }
-        if (ids.size() != ids.toSet().size() || !ids.every { it ==~ /[A-Za-z0-9][A-Za-z0-9_.-]*/ && it != 'BULK' }) {
+        ids = requiredFile('cell_names').readLines().collect { line -> line.trim() }
+        if (ids.size() != ids.toSet().size() || !ids.every { cellId -> cellId ==~ /[A-Za-z0-9][A-Za-z0-9_.-]*/ && cellId != 'BULK' }) {
             error 'Provide a list of unique single-cell IDs'
         }
-        calls = Channel.fromList(ids).map { id -> savedGvcf(dir, [donor_id: donor, cell_id: id]) }
+        calls = channel.fromList(ids).map { id -> savedGvcf(dir, [donor_id: donor, cell_id: id]) }
     }
     JOINT_HC(donor, calls, referenceFiles(), requiredFile('normal_vcf'))
 }
@@ -171,7 +171,7 @@ workflow BULK_EXCLUSION {
 
 workflow HC_BULK_COUNTS {
     donor = donorId()
-    sites = Channel.of(requiredFile('hc_sites'))
+    sites = channel.of(requiredFile('hc_sites'))
     PREPARE_NORMAL_BAM(donor, params.normal_bam, params.cram, params.fasta)
     COUNT_HC_BULK(donor, sites, PREPARE_NORMAL_BAM.out.bam, recountReference())
 }
@@ -198,8 +198,8 @@ workflow SCAN2 {
         rescued = requiredFile('rescued_muts')
     } else {
         root = requiredFile('scan2_objects')
-        ids = requiredFile('cell_names').readLines().collect { it.trim() }.sort()
-        if (!ids || ids.toSet().size() != ids.size() || !ids.every { it ==~ /[A-Za-z0-9][A-Za-z0-9_.-]*/ }) {
+        ids = requiredFile('cell_names').readLines().collect { line -> line.trim() }.sort()
+        if (!ids || ids.toSet().size() != ids.size() || !ids.every { cellId -> cellId ==~ /[A-Za-z0-9][A-Za-z0-9_.-]*/ }) {
             error 'Expected unique SCAN2 sample identifiers'
         }
         objects = savedObjects(root, ids)
@@ -214,7 +214,7 @@ workflow SCAN2 {
         READ_SAMPLESHEET(requiredFile('samplesheet'), donor)
         requests = SCAN2_SITES.out.sites.map { sites -> tuple('scan2', sites) }
         COUNT_SITES(requests, READ_SAMPLESHEET.out.cells, recountReference())
-        SCAN2_NORMALIZE(donor, SCAN2_SITES.out.sites, COUNT_SITES.out.counts.map { label, dir -> dir },
+        SCAN2_NORMALIZE(donor, SCAN2_SITES.out.sites, COUNT_SITES.out.counts.map { _label, dir -> dir },
             helperFiles(['sam_counts_to_var_presence.py', 'sam_var_presence_to_consensus_tsv.py']))
     }
 }
@@ -228,21 +228,21 @@ workflow REPLAY_CALLERS {
     REPLAY_IDENTITIES(donor, vcf, stats, counts, params.samplesheet ? requiredFile('samplesheet') : [],
         helperFiles(['replay_identities.py', 'hc_cohort_p21_filter_to_tsv.py', 'sam_var_presence_to_consensus_tsv.py']))
     REPLAY_CONBASE(tuple(donor, stats))
-    HC_NORMALIZE(donor, vcf, REPLAY_IDENTITIES.out.map { it.readLines() },
+    HC_NORMALIZE(donor, vcf, REPLAY_IDENTITIES.out.map { namesFile -> namesFile.readLines() },
         helperFiles(['hc_cohort_p21_filter_to_tsv.py', 'filter_hc_historical_primary_chroms.py']))
     SCAN2_SITES(requiredFile('rescued_muts'), helperFiles(['sam_extract_scan2_wrescue_sites.py']))
     SCAN2_NORMALIZE(donor, SCAN2_SITES.out.sites, requiredFile('scan2_counts'),
         helperFiles(['sam_counts_to_var_presence.py', 'sam_var_presence_to_consensus_tsv.py']))
-    CONSENSUS_OR(donor, REPLAY_CONBASE.out.normalized.map { id, tsv -> tsv }, HC_NORMALIZE.out.calls, SCAN2_NORMALIZE.out.calls,
+    CONSENSUS_OR(donor, REPLAY_CONBASE.out.normalized.map { _id, tsv -> tsv }, HC_NORMALIZE.out.calls, SCAN2_NORMALIZE.out.calls,
         helperFiles(['consensus_or.py']))
 }
 
 workflow RECOUNT {
     donor = donorId()
     READ_SAMPLESHEET(requiredFile('samplesheet'), donor)
-    lists = ['hc4k', 'conbase', 'scan2'].findAll { params[it + '_sites'] }
+    lists = ['hc4k', 'conbase', 'scan2'].findAll { caller -> params[caller + '_sites'] }
     if (!lists) error 'Supply at least one caller-specific --hc4k_sites, --conbase_sites or --scan2_sites'
-    requests = Channel.fromList(lists).map { label -> tuple(label, requiredFile(label + '_sites')) }
+    requests = channel.fromList(lists).map { label -> tuple(label, requiredFile(label + '_sites')) }
     COUNT_SITES(requests, READ_SAMPLESHEET.out.cells, recountReference())
 }
 
@@ -265,7 +265,7 @@ workflow SCAN2_MASTER {
 workflow HC_NORMAL_ANNOTATION {
     donor = donorId()
     PREPARE_NORMAL_BAM(donor, params.normal_bam, params.cram, params.fasta)
-    ANNOTATE_HC_NORMAL(donor, Channel.value(requiredFile('hc_mt9')), PREPARE_NORMAL_BAM.out.bam, recountReference())
+    ANNOTATE_HC_NORMAL(donor, channel.value(requiredFile('hc_mt9')), PREPARE_NORMAL_BAM.out.bam, recountReference())
 }
 
 workflow HC4K {
@@ -285,7 +285,7 @@ workflow FULL {
     ref = referenceFiles()
     db = dbsnpReference()
     if (params.bulk_sites) {
-        bulk = Channel.value(requiredFile('bulk_sites'))
+        bulk = channel.value(requiredFile('bulk_sites'))
     } else {
         EXTRACT_BULK_SITES(donor, requiredFile('bulk_vcf'))
         bulk = EXTRACT_BULK_SITES.out.sites
@@ -295,15 +295,15 @@ workflow FULL {
     CHECK_NORMAL_SAMPLE(requiredFile(params.normal_bam ? 'normal_bam' : 'cram'),
                         params.normal_sample ?: "${donor}_normal")
     cells = PREPARE_CALLER.out.individual.combine(CHECK_NORMAL_SAMPLE.out)
-        .map { meta, bam, bai, checked -> tuple(meta, bam, bai) }
+        .map { meta, bam, bai, _checked -> tuple(meta, bam, bai) }
     cohort = PREPARE_CALLER.out.cells
     normal = PREPARE_CALLER.out.normal.combine(CHECK_NORMAL_SAMPLE.out)
-        .map { sample, bam, bai, checked -> tuple(sample, bam, bai) }.first()
-    aligned = normal.map { sample, bam, bai -> tuple(donor, bam, bai) }
-    GERMLINE_HAPLOTYPECALLER(aligned, ref, Channel.fromList(primaryChromosomes()))
+        .map { sample, bam, bai, _checked -> tuple(sample, bam, bai) }.first()
+    aligned = normal.map { _sample, bam, bai -> tuple(donor, bam, bai) }
+    GERMLINE_HAPLOTYPECALLER(aligned, ref, channel.fromList(primaryChromosomes()))
     GATHER_GERMLINE(GERMLINE_HAPLOTYPECALLER.out)
     GERMLINE_FILTERING(GATHER_GERMLINE.out.normal, db)
-    normalVcf = GATHER_GERMLINE.out.normal.map { id, vcf, index -> vcf }
+    normalVcf = GATHER_GERMLINE.out.normal.map { _id, vcf, _index -> vcf }
 
     HC_SELECTION(donor, cells, normal, ref, normalVcf)
     SCAN2_CALLS(donor, cohort, normal, ref)
@@ -313,6 +313,47 @@ workflow FULL {
                 SCAN2_CALLS.out.sites, BOTH_CONBASE.out.calls, HC_SELECTION.out.calls)
 }
 
+// Strict DSL2 has one entry workflow. Select a named analysis with --entry.
 workflow {
-    NORMALIZE_CONBASE()
+    if (params.entry == 'FULL') FULL()
+
+    // Normal and germline
+    else if (params.entry == 'NORMAL_BAM') NORMAL_BAM()
+    else if (params.entry == 'GERMLINE') GERMLINE()
+    else if (params.entry == 'GERMLINE_CONCAT') GERMLINE_CONCAT()
+    else if (params.entry == 'GERMLINE_FILTER') GERMLINE_FILTER()
+
+    // Conbase
+    else if (params.entry == 'NORMALIZE_CONBASE') NORMALIZE_CONBASE()
+    else if (params.entry == 'PREPARE_CONBASE') PREPARE_CONBASE()
+    else if (params.entry == 'CONBASE_STATS') CONBASE_STATS()
+    else if (params.entry == 'CONBASE_ANALYZE') CONBASE_ANALYZE()
+    else if (params.entry == 'CONBASE') CONBASE()
+
+    // Single-cell HaplotypeCaller and bulk evidence
+    else if (params.entry == 'HAPLOTYPECALLER') HAPLOTYPECALLER()
+    else if (params.entry == 'HC_JOINT') HC_JOINT()
+    else if (params.entry == 'HC_CANDIDATES') HC_CANDIDATES()
+    else if (params.entry == 'HC_BULK_COUNTS') HC_BULK_COUNTS()
+    else if (params.entry == 'HC_MASTER_TABLE') HC_MASTER_TABLE()
+    else if (params.entry == 'HC_MT9') HC_MT9()
+    else if (params.entry == 'HC_NORMAL_ANNOTATION') HC_NORMAL_ANNOTATION()
+    else if (params.entry == 'HC_P21') HC_P21()
+    else if (params.entry == 'HC4K') HC4K()
+    else if (params.entry == 'BULK_EXCLUSION') BULK_EXCLUSION()
+
+    // SCAN2
+    else if (params.entry == 'SCAN2') SCAN2()
+    else if (params.entry == 'SCAN2_MASTER') SCAN2_MASTER()
+    else if (params.entry == 'SCAN2_GATK') SCAN2_GATK()
+
+    // Replay, consensus and phylogeny
+    else if (params.entry == 'REPLAY_CALLERS') REPLAY_CALLERS()
+    else if (params.entry == 'RECOUNT') RECOUNT()
+    else if (params.entry == 'CONSENSUS') CONSENSUS()
+    else if (params.entry == 'MATRICES') MATRICES()
+    else if (params.entry == 'SEQUOIA') SEQUOIA()
+    else if (params.entry == 'CHECKPOINTS') CHECKPOINTS()
+
+    else error "Unknown --entry: ${params.entry}"
 }

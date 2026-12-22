@@ -14,7 +14,7 @@ workflow BOTH_CONBASE {
     reference
 
     main:
-    configured = prepared.map { id, dir, manifest, names ->
+    configured = prepared.map { id, dir, _manifest, _names ->
         tuple(id, dir)
     }
 
@@ -30,6 +30,6 @@ workflow BOTH_CONBASE {
     CONBASE_HET_SITES(HET_ANALYZE.out.mutations)
 
     emit:
-    calls = CONBASE_NORMALIZE.out.map { id, tsv -> tsv }
+    calls = CONBASE_NORMALIZE.out.map { _id, tsv -> tsv }
     het_sites = CONBASE_HET_SITES.out
 }

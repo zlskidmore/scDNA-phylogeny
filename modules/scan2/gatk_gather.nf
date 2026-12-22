@@ -11,7 +11,7 @@ process SCAN2_GATK_GATHER {
     tuple val(mq), path("hc_raw.mmq${mq}.vcf"), path("hc_raw.mmq${mq}.vcf.idx")
 
     script:
-    def inputs = (vcfs instanceof List ? vcfs : [vcfs]).collect { "-I '${it}'" }.join(' ')
+    def inputs = (vcfs instanceof List ? vcfs : [vcfs]).collect { inputFile -> "-I '${inputFile}'" }.join(' ')
     """
     export PATH="/miniconda3/envs/scan2/bin:\$PATH" OPENBLAS_NUM_THREADS=1
     unset JAVA_HOME

@@ -23,10 +23,10 @@ workflow {
     helpers = helperFiles(['replay_identities.py', 'hc_cohort_p21_filter_to_tsv.py', 'sam_var_presence_to_consensus_tsv.py'])
     REPLAY_IDENTITIES('demo', file('calls.vcf'), file('stats.json'), file('saved'), file('samples.csv'), helpers)
     EXACT('demo', file('same.vcf'), file('stats.json'), file('saved'), [], helpers)
-    HC_NORMALIZE('demo', file('calls.vcf'), REPLAY_IDENTITIES.out.map { it.readLines() },
+    HC_NORMALIZE('demo', file('calls.vcf'), REPLAY_IDENTITIES.out.map { names -> names.readLines() },
         helperFiles(['hc_cohort_p21_filter_to_tsv.py','filter_hc_historical_primary_chroms.py']))
-    cells = Channel.of(tuple([cell_id:'A'], file('cell.bam'), file('cell.bai')))
-    COUNT_SITES(Channel.of(tuple('scan2',file('empty.tsv'))), cells, tuple(file('ref.fa'),file('ref.fai')))
+    cells = channel.of(tuple([cell_id:'A'], file('cell.bam'), file('cell.bai')))
+    COUNT_SITES(channel.of(tuple('scan2',file('empty.tsv'))), cells, tuple(file('ref.fa'),file('ref.fai')))
 }
 EOF
 nextflow run check.nf -ansi-log false

@@ -22,7 +22,7 @@ EOF
 gzip -c test.vcf > test.vcf.gz
 
 run_bulk() {
-    nextflow run "$project/main.nf" -entry BULK_EXCLUSION --donor_id demo --outdir result --bulk_vcf "$1"
+    nextflow run "$project/main.nf" --entry BULK_EXCLUSION --donor_id demo --outdir result --bulk_vcf "$1"
 }
 run_bulk test.vcf.gz
 diff <(printf 'CHROM\tPOS\tREF\tALT\nchr1\t10\tA\tG\nchr1\t2\tA\tC\n') result/sequoia/demo.bulk_sites.tsv

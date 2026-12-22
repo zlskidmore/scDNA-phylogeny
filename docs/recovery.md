@@ -6,7 +6,7 @@ Use a separate launch directory per donor with fresh work and output directories
 
 ## Failure policy
 
-Use Nextflow 23.10.0, pinned in `nextflow.config`. For task failures, `finish` stops scheduling new work and lets active tasks finish before exiting unsuccessfully. A running native SCAN2 master can take days to finish. This policy cannot protect against a killed driver, workflow-level errors or failure of the master itself.
+Use Nextflow 26.10.9, pinned in `nextflow.config`. For task failures, `finish` stops scheduling new work and lets active tasks finish before exiting unsuccessfully. A running native SCAN2 master can take days to finish. This policy cannot protect against a killed driver, workflow-level errors or failure of the master itself.
 
 In [scdna-status](full.md#monitor-a-run), `RETRY` tracks retried attempts separately from final failures. `FINISHING AFTER FAILURE` means the run will exit unsuccessfully once active tasks finish. Wait for the driver to exit before resuming.
 
@@ -37,12 +37,14 @@ labels or cell IDs before resuming.
 
 ## Resume a failed run
 
+For a run started on Nextflow 23.10.0, keep its original checkout, environment and single-dash `-entry FULL` command. Start a fresh launch directory for 26.10.9. Cross-version cache reuse has not been validated.
+
 1. Identify the run with `nextflow log` from the original launch directory. Check its trace, driver log and failing task's `.command.err`.
 2. Check `bjobs -w` and `bjobs -l JOB_ID` for this run. Native SCAN2 launches its own jobs. Confirm the driver, master and children have stopped before starting another driver against the same work directory. A child can outlive its master. Match the working directory and job IDs before stopping anything.
 3. Restore the original environment, profile and inputs. Preserve `.nextflow/` and the work directory, including `work/.helpers`. Use the original work directory option if it was customized. Supply the previous run name explicitly.
 
 ```bash
-nextflow run "$project/main.nf" -entry FULL -profile washu \
+nextflow run "$project/main.nf" --entry FULL -profile washu \
     -params-file "$run_config" -resume "$run_name" \
     -ansi-log false -with-trace -with-report
 ```

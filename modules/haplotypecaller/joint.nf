@@ -8,7 +8,7 @@ process HC_COMBINE {
     output:
     tuple path('cohort.g.vcf.gz'), path('cohort.g.vcf.gz.tbi')
     script:
-    inputs = gvcfs.collect { "-V '${it}'" }.join(' ')
+    inputs = gvcfs.collect { inputFile -> "-V '${inputFile}'" }.join(' ')
     """
     samples=(${samples.join(' ')})
     i=0
