@@ -1,7 +1,7 @@
 // SCAN2 keeps the same Snakemake rules on both backends.
 process START_SCAN2 {
     tag "$donor"
-    publishDir "${params.outdir}/scan2", mode: 'copy', saveAs: { n ->
+    publishDir "${params.outdir}/scan2", mode: 'copy', overwrite: true, saveAs: { n ->
         task.ext.curated && (n == 'scan2_objects.path') ? null : n
     }
 

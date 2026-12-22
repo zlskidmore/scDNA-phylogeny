@@ -1,6 +1,6 @@
 process HC_MT9 {
     tag "$donor"
-    publishDir "${params.outdir}/haplotypecaller/master_table", mode: 'copy'
+    publishDir "${params.outdir}/haplotypecaller/master_table", mode: 'copy', overwrite: true
 
     input:
     val donor

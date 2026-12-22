@@ -1,6 +1,6 @@
 process GERMLINE_FILTER_DEPTH {
     tag "${donor_id}"
-    publishDir "${params.outdir}/germline", mode: 'copy', saveAs: { n ->
+    publishDir "${params.outdir}/germline", mode: 'copy', overwrite: true, saveAs: { n ->
         task.ext.curated && (!n.endsWith('.dp6.vcf.gz') && !n.endsWith('.dp6.vcf.gz.tbi')) ? null : n
     }
 

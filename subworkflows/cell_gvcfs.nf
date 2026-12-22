@@ -62,15 +62,20 @@ workflow CELL_GVCFS {
                     tuple(meta, order.collect { pos -> files[pos] }, order.collect { pos -> indexes[pos] })
                 }
             SC_GATHER_GVCFS(ordered, helpers)
-            gathered = SC_GATHER_GVCFS.out.gvcf
-            // Gather each cell promptly, but release only a complete cohort.
-            CHECK_SCATTER(cells.map { row -> row[0].cell_id }.toList(),
-                          gathered.map { row -> row[0].cell_id }.toList())
-            calls = gathered.combine(CHECK_SCATTER.out).map { meta, g, idx, _ok -> tuple(meta, g, idx) }
+            generated = SC_GATHER_GVCFS.out.gvcf
         } else {
-            calls = SC_HAPLOTYPECALLER.out.gvcf.map { meta, _number, gvcf, index ->
+            generated = SC_HAPLOTYPECALLER.out.gvcf.map { meta, _number, gvcf, index ->
                 tuple(meta, gvcf, index)
             }
+        }
+
+        // Both calling modes can close with partial results during cancellation.
+        // Release GVCFs only after a task has verified the complete cell set.
+        expectedIds = cells.map { row -> row[0].cell_id }.toList()
+        observedIds = generated.map { row -> row[0].cell_id }.toList()
+        CHECK_SCATTER(expectedIds, observedIds)
+        calls = generated.combine(CHECK_SCATTER.out).map { meta, gvcf, index, _ok ->
+            tuple(meta, gvcf, index)
         }
     }
 

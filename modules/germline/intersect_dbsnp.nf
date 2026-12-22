@@ -1,6 +1,6 @@
 process GERMLINE_INTERSECT_DBSNP {
     tag "${donor_id}"
-    publishDir "${params.outdir}/germline", mode: 'copy', saveAs: { n -> task.ext.curated ? null : n }
+    publishDir "${params.outdir}/germline", mode: 'copy', overwrite: true, saveAs: { n -> task.ext.curated ? null : n }
 
     input:
     tuple val(donor_id), path(hets), path(hets_tbi)
