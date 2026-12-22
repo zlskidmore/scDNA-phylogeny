@@ -1,6 +1,6 @@
 process HISTORICAL_MERGE {
     tag "$donor"
-    publishDir "${params.outdir}/presence", mode: 'copy', saveAs: { n -> task.ext.curated ? null : n }
+    publishDir "${params.outdir}/presence", mode: 'copy', overwrite: true, saveAs: { n -> task.ext.curated ? null : n }
     input:
     val donor
     tuple path('conbase.tsv'), path('conbase_counts')

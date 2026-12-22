@@ -21,9 +21,9 @@ The WashU profile retries a failed HaplotypeCaller task up to twice when its tas
 Within this revision, changing only the WashU SCAN2 child limit, Docker mount list or launcher heap settings preserves eligibility for cache reuse. Keep the same input files and analysis settings. Upgrading from an earlier revision changes task definitions and can rerun callers. For expensive completed work, use the explicit checkpoints below.
 
 Only complete chromosome groups go to the gather steps. The local `CHECK_SCATTER`
-tasks verify the normal chromosome set and the cell IDs of gathered GVCFs against
-the expected inputs. A missing result fails the check before concatenation or
-joint calling. To investigate, check the original shard error in `.nextflow.log`.
+tasks verify the normal chromosome set and compare generated GVCFs with the
+expected cell IDs in both scatter and whole-genome modes. Joint calling requires
+at least two cells. Check `.nextflow.log` for the first failed task.
 
 Before releasing count tables to downstream steps, the local `CHECK_RECOUNT` task
 checks for one read-count group and one table directory per requested label, with
@@ -48,6 +48,10 @@ nextflow run "$project/main.nf" --entry FULL -profile washu \
     -params-file "$run_config" -resume "$run_name" \
     -ansi-log false -with-trace -with-report
 ```
+
+On resume, newly computed and cached tasks both replace matching files in the
+output directory. Files that the current run does not publish may remain from an
+earlier run. Use a different `--outdir` to keep threshold comparisons separate.
 
 Inspect cached and submitted process names. Changing a threshold should allow reuse of independent tasks. Changes to process names, task commands, input metadata or helper contents can invalidate cache entries. This refactor changes process scopes, so older runs may need explicit checkpoints. Small repository helpers are staged from content-specific snapshots under the work directory. Identical code can reuse those files across worktrees. Large input alignments are never copied by this mechanism.
 

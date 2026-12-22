@@ -1,6 +1,6 @@
 process CONSENSUS_OR {
     tag "$donor"
-    publishDir "${params.outdir}/consensus", mode: 'copy'
+    publishDir "${params.outdir}/consensus", mode: 'copy', overwrite: true
     input:
     val donor
     path 'conbase.tsv'

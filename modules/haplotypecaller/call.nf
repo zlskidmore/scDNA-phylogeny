@@ -1,6 +1,6 @@
 process SC_HAPLOTYPECALLER {
     tag "${meta.donor_id}:${meta.cell_id}:${region.number}"
-    publishDir "${params.outdir}/haplotypecaller/gvcf", mode: 'copy', pattern: '*.hc.g.vcf.gz*', saveAs: { n -> task.ext.curated ? null : n }
+    publishDir "${params.outdir}/haplotypecaller/gvcf", mode: 'copy', overwrite: true, pattern: '*.hc.g.vcf.gz*', saveAs: { n -> task.ext.curated ? null : n }
     input:
     tuple val(meta), path(bam), path(bai), val(region)
     tuple path(fasta), path(fai), path(dict)

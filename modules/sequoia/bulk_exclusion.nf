@@ -1,6 +1,6 @@
 process BULK_EXCLUSION {
     tag "$donor"
-    publishDir "${params.outdir}/sequoia", mode: 'copy'
+    publishDir "${params.outdir}/sequoia", mode: 'copy', overwrite: true
 
     input:
     val donor

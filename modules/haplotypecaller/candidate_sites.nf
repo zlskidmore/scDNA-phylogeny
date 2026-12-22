@@ -1,6 +1,6 @@
 process HC_CANDIDATE_SITES {
     tag "$donor"
-    publishDir "${params.outdir}/haplotypecaller/master_table", mode: 'copy', saveAs: { n -> task.ext.curated ? null : n }
+    publishDir "${params.outdir}/haplotypecaller/master_table", mode: 'copy', overwrite: true, saveAs: { n -> task.ext.curated ? null : n }
 
     input:
     val donor

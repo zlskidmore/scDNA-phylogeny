@@ -1,6 +1,6 @@
 process CONBASE_NORMALIZE {
 
-    publishDir "${params.outdir}/conbase", mode: 'copy'
+    publishDir "${params.outdir}/conbase", mode: 'copy', overwrite: true
 
     input:
     tuple val(donor_id), path(mutations)

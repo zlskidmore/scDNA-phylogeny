@@ -10,6 +10,10 @@ process HC_COMBINE {
     script:
     inputs = gvcfs.collect { inputFile -> "-V '${inputFile}'" }.join(' ')
     """
+    if (( ${samples.size()} < 2 )); then
+        echo 'Joint calling needs at least two distinct cells' >&2
+        exit 1
+    fi
     samples=(${samples.join(' ')})
     i=0
     for g in ${gvcfs.join(' ')}; do
@@ -82,7 +86,7 @@ process HC_SUBTRACT {
 }
 
 process HC_COMPRESS {
-    publishDir "${params.outdir}/haplotypecaller", mode: 'copy', saveAs: { n -> task.ext.curated ? null : n }
+    publishDir "${params.outdir}/haplotypecaller", mode: 'copy', overwrite: true, saveAs: { n -> task.ext.curated ? null : n }
     input:
     path vcf
     output:
@@ -96,7 +100,7 @@ process HC_COMPRESS {
 }
 
 process HC_NORMALIZE {
-    publishDir "${params.outdir}/haplotypecaller", mode: 'copy', saveAs: { n ->
+    publishDir "${params.outdir}/haplotypecaller", mode: 'copy', overwrite: true, saveAs: { n ->
         task.ext.curated && (n.endsWith('.summary.tsv')) ? null : n
     }
     input:

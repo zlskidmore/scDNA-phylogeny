@@ -10,14 +10,12 @@ workflow JOINT_HC {
     normal
 
     main:
-    // A cancelled scatter can close without releasing a cohort. Avoid emitting
-    // an empty list that would raise a second error while other tasks finish.
+    // collect emits nothing when cancellation leaves the cohort empty.
     collected = calls.collect(flat: false)
     sampleMap = collected.map { rows ->
         rows.collect { meta, _g, _idx -> "${meta.sample_id ?: meta.cell_id}:${meta.cell_id}" }.sort()
     }
     cohort = collected.map { rows ->
-        if (rows.size() < 2) error 'Joint calling needs at least two distinct cells'
         def ordered = rows.toSorted { row -> row[0].cell_id }
         tuple(donor, ordered.collect { row -> row[1] }, ordered.collect { row -> row[2] },
               ordered.collect { row -> row[0].sample_id ?: row[0].cell_id })

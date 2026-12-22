@@ -1,7 +1,7 @@
 process SEQUOIA_TREE {
     tag "$donor"
     container params.sequoia_image
-    publishDir "${params.outdir}/sequoia", mode: 'copy'
+    publishDir "${params.outdir}/sequoia", mode: 'copy', overwrite: true
 
     input:
     val donor

@@ -1,6 +1,6 @@
 process SCAN2_RESCUE {
     tag "$donor"
-    publishDir "${params.outdir}/scan2", mode: 'copy', saveAs: { n -> file(n).name }
+    publishDir "${params.outdir}/scan2", mode: 'copy', overwrite: true, saveAs: { n -> file(n).name }
     input:
     val donor
     path objects, stageAs: 'objects/cell????/scan2_object.rda'
@@ -32,7 +32,7 @@ process SCAN2_RESCUE {
 }
 
 process SCAN2_SITES {
-    publishDir "${params.outdir}/scan2", mode: 'copy', saveAs: { n -> task.ext.curated ? null : n }
+    publishDir "${params.outdir}/scan2", mode: 'copy', overwrite: true, saveAs: { n -> task.ext.curated ? null : n }
     input:
     path rescued
     path(helpers, stageAs: 'helpers/*')
@@ -47,7 +47,7 @@ process SCAN2_SITES {
 }
 
 process SCAN2_NORMALIZE {
-    publishDir "${params.outdir}/scan2", mode: 'copy', saveAs: { n ->
+    publishDir "${params.outdir}/scan2", mode: 'copy', overwrite: true, saveAs: { n ->
         task.ext.curated && (n == 'var_presence.tsv') ? null : n
     }
     input:

@@ -1,6 +1,6 @@
 process CONBASE_PREPARE {
     tag "${donor_id}"
-    publishDir "${params.outdir}/conbase/preparation", mode: 'copy', pattern: '*.{tsv,txt,py}', saveAs: { n -> task.ext.curated ? null : n }
+    publishDir "${params.outdir}/conbase/preparation", mode: 'copy', overwrite: true, pattern: '*.{tsv,txt,py}', saveAs: { n -> task.ext.curated ? null : n }
 
     input:
     tuple val(donor_id), val(metadata), path(bams, stageAs: 'bams/cell????.bam'), path(bais, stageAs: 'bams/cell????.bam.bai')

@@ -1,6 +1,6 @@
 process SELECT_HC4K {
     tag "$donor"
-    publishDir "${params.outdir}/haplotypecaller", mode: 'copy'
+    publishDir "${params.outdir}/haplotypecaller", mode: 'copy', overwrite: true
 
     input:
     val donor
