@@ -1,6 +1,6 @@
 # One-donor analysis on WashU
 
-The `FULL` entry point starts from indexed single-cell BAMs and matched normal and tumor BAMs or CRAMs. Supply a filtered somatic VCF or bulk exclusion sites. Every run generates HC4K sites using the MT9 blacklist and four thresholds.
+The `FULL` entry point starts from indexed single-cell BAMs and matched normal and tumor BAMs or CRAMs. Supply a filtered somatic VCF or a list of bulk sites. Every run generates HC4K sites using the MT9 blacklist and four thresholds.
 
 ## Required inputs
 
@@ -45,7 +45,7 @@ The WashU profile initially requests 20 GB per single-cell scatter task (16 GB J
 (8 CPUs). Germline and scattered calls use the allocated CPU count for native PairHMM threads.
 Whole-genome mode starts with 4 CPUs, 32 GB and a 24 GB heap, leaving PairHMM threading at the original GATK default. The concurrency cap still applies.
 
-### Bulk exclusion
+### Bulk sites and tree reconstruction
 
 ```bash
 nextflow run "$project/main.nf" -profile washu --entry BULK_EXCLUSION \
@@ -54,7 +54,18 @@ nextflow run "$project/main.nf" -profile washu --entry BULK_EXCLUSION \
 
 The process retains exact PASS records with one distinct A/C/G/T base on each side, skips multiallelic records and writes unique, lexicographically sorted rows to `sequoia/<donor>.bulk_sites.tsv`. It stops if no sites qualify. FILTER=. does not qualify. No depth or VAF cutoffs are applied.
 
-FULL excludes the same sites from both Sequoia depth matrices. The OR consensus is unchanged. The single-VCF method replaces the historical intersection of two somatic call sets. For historical replay use the archived intersection as `bulk_sites`.
+The `exclude_bulk` flag controls the sites used to build the tree.
+
+| Value | Tree input |
+| --- | --- |
+| `true` (default) | `3callers_nobulk` removes matched bulk variants even if a single-cell caller found them. |
+| `false` | `allcallers` combines all three callers with bulk candidates, counting each shared site once. |
+
+Set `"exclude_bulk": false` in the JSON or pass `--exclude_bulk false`. Both modes require `bulk_sites` or `bulk_vcf`. Bulk candidates use depths from each single-cell BAM. The workflow shares one recount between tree building and assignment. It skips that recount only when excluding bulk and disabling assignment together. The OR consensus and the four sources used for assignment are unchanged. Changing the tree can change the resulting assignments.
+
+Use separate output directories when comparing trees so the assignment reports stay separate. Reuse the same work directory and `-resume` to reuse completed counts.
+
+The single-VCF method replaces the historical intersection of two somatic call sets. For historical replay use the archived intersection as `bulk_sites`.
 
 ### HC inputs
 
@@ -62,7 +73,7 @@ For a fresh run, the tumor alignment and prepared normal feed [bulk read countin
 
 Remove `hc_annotated` and `hc4k_sites` from older `FULL` parameter files. To reuse saved inputs, run `HC4K` with `hc_annotated` or use `hc4k_sites` in `RECOUNT`, `MATRICES`, `SEQUOIA` or `VARIANT_ASSIGNMENT`. Bulk exclusion is independent.
 
-The samplesheet maps alignment `sample_id` to the downstream `cell_id`. For historical cohort prefixes, enable `historical_cell_names` and use the short donor_sc_number as cell_id with the full alignment ID in sample_id. Leave historical naming off to preserve exact cell IDs in SCAN2 normalization and the Sequoia matrices. By default, `FULL` recounts bulk sites in each single cell for [variant assignment](downstream.md#variant-assignment). Set `"variant_assignment": false` in the JSON to skip assignment and the extra recount. To restart from saved SCAN2 cell objects instead of submitting a new master, set `scan2_objects` to the call_mutations directory containing one subdirectory per sample_id. That path requires no job limit or SCAN2 reference bundle.
+The samplesheet maps alignment `sample_id` to the downstream `cell_id`. For historical cohort prefixes, enable `historical_cell_names` and use the short donor_sc_number as cell_id with the full alignment ID in sample_id. Leave historical naming off to preserve exact cell IDs in SCAN2 normalization and the Sequoia matrices. By default, `FULL` recounts bulk sites in each single cell for [variant assignment](downstream.md#variant-assignment). Set `"variant_assignment": false` in the JSON to skip assignment. Including bulk sites in the tree still requires the recount. To restart from saved SCAN2 cell objects instead of submitting a new master, set `scan2_objects` to the call_mutations directory containing one subdirectory per sample_id. That path requires no job limit or SCAN2 reference bundle.
 
 For saved single-cell calls, set `gvcf_dir` to the directory of indexed GVCFs named by cell ID. This skips single-cell HaplotypeCaller and still runs joint genotyping. See [restart and recovery](recovery.md) for both caller checkpoints and fresh-run instructions.
 
@@ -162,7 +173,7 @@ products when generated, using the existing filenames.
 | `haplotypecaller/` | Normalized calls, master table, MT9 and HC4K sites |
 | `scan2/` | Per-cell objects, sample list, rescued mutations and normalized calls |
 | `consensus/` | OR calls, missed calls and summary metrics |
-| `sequoia/` | Bulk exclusion sites, total and variant depth matrices, phylogeny results and per-branch variant lists |
+| `sequoia/` | Bulk sites, total and variant depth matrices, phylogeny results and per-branch variant lists |
 
 Use `--publish_intermediates` or set `"publish_intermediates": true` in the JSON
 to restore the previous output set, including converted BAMs, per-cell GVCFs,
@@ -177,7 +188,7 @@ off does not delete files published earlier.
 2. Conbase preparation is shared. The consensus branch uses dbSNP-restricted normal markers. A second, separately published Conbase run uses all heterozygous normal SNPs for the phylogeny. Its mutation table supplies the four site columns. These outputs live in conbase/calls and conbase/het.
 3. SCAN2 runs its own scheduler. The master validates the expected set of nonempty object files before rescue. Rescue yields the third site list.
 4. The workflow recounts each cell against each of the Conbase-het, HC4K and SCAN2 site lists. It normalizes SCAN2 at 6/3 and builds the three-way OR from the three normalized tables. The assignment matrices use 1/1. A valid header-only site list contributes no rows and retains the cell columns. Check the caller and filtering thresholds if this is unexpected. Invalid headers and a final matrix without variants still fail.
-5. The depth branch independently constructs paired NR/NV matrices, removes common bulk sites, checks row and column identity, and invokes Sequoia and MPBoot. Inspect the assigned mutation table, Newick tree and PDFs under sequoia/phylogeny.
+5. The depth branch independently constructs paired NR/NV matrices, applies the bulk-site setting, checks row and column identity, and invokes Sequoia and MPBoot. Inspect the assigned mutation table, Newick tree and PDFs under sequoia/phylogeny.
 6. `VARIANT_ASSIGNMENT` matches four presence matrices to the resulting tree. See `sequoia/variant_assignment/` for counts, caller evidence and deduplicated lists.
 
 A complete execution is still subject to biological comparison. Check sample identities, caller site and genotype records, matrix axes, excluded sites, tree topology and branch assignments. Record bootstrap label differences separately. A successful preview or synthetic test alone does not establish agreement.

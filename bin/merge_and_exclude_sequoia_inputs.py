@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Merge caller Sequoia matrices and create a bulk-excluded 3-caller set."""
+"""Merge single-cell depths with or without bulk-derived sites."""
 
 import argparse
 import csv
@@ -69,13 +69,21 @@ def main():
     parser.add_argument("--labels", nargs="+", required=True)
     parser.add_argument("--bulk-totaldepth")
     parser.add_argument("--bulk-variantdepth")
+    parser.add_argument("--include-bulk", action="store_true")
     args = parser.parse_args()
 
     work_dir = Path(args.work_dir)
-    bulk_sites = read_bulk_site_ids(args.bulk_totaldepth, args.bulk_variantdepth)
+    if args.include_bulk:
+        if "bulk" not in args.labels:
+            parser.error("--include-bulk requires the bulk depth matrices")
+    else:
+        bulk_sites = read_bulk_site_ids(args.bulk_totaldepth, args.bulk_variantdepth)
 
     for suffix in ["totaldepth", "variantdepth"]:
         header, merged_rows = merge_label_matrices(work_dir, args.labels, suffix)
+        if args.include_bulk:
+            write_sequoia_matrix(work_dir / "input" / f"allcallers_{suffix}.tsv", header, merged_rows)
+            continue
         write_sequoia_matrix(work_dir / "input" / f"3callers_{suffix}.tsv", header, merged_rows)
 
         nobulk_rows = [row for row in merged_rows if row[0] not in bulk_sites]
