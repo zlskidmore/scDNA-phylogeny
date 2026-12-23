@@ -5,6 +5,7 @@ include { BUILD_DEPTHS } from '../modules/sequoia/matrices'
 include { SEQUOIA_TREE } from '../modules/sequoia/tree'
 include { helperFiles; requiredFile } from './inputs'
 include { COUNT_SITES } from './recount'
+include { VARIANT_ASSIGNMENT; RECOUNT_BULK_SITES } from './variant_assignment'
 
 workflow RECONSTRUCT {
     take:
@@ -19,6 +20,12 @@ workflow RECONSTRUCT {
     hcCalls
 
     main:
+    // The CLI can supply "false" as a string, while JSON supplies a boolean.
+    if (!(params.variant_assignment.toString() in ['true', 'false'])) {
+        error 'Expected true or false for --variant_assignment'
+    }
+    assign = params.variant_assignment.toString().toBoolean()
+
     // Only approved site sets enter the phylogeny. OR calls are independent.
     requests = hcSites.map { sitesFile -> tuple('hc4k', sitesFile) }
         .mix(conbaseSites.map { sitesFile -> tuple('conbase', sitesFile) },
@@ -32,11 +39,22 @@ workflow RECONSTRUCT {
         helperFiles(['sam_counts_to_var_presence.py', 'sam_var_presence_to_consensus_tsv.py']))
     CONSENSUS_OR(donor, conbaseCalls, hcCalls, SCAN2_NORMALIZE.out.calls,
         helperFiles(['consensus_or.py']))
-    if (params.bulk_presence) {
+    if (!assign && params.bulk_presence) {
         HISTORICAL_MERGE(donor, cb, hc, sc, requiredFile('bulk_presence'),
             helperFiles(['sam_counts_to_var_presence.py', 'rebuild_merged_varpresence.py']))
     }
     BUILD_DEPTHS(donor, cb, hc, sc, bulk.map { sites -> tuple(sites, sites) },
         helperFiles(['build_sequoia_nr_nv_from_counts.py', 'merge_and_exclude_sequoia_inputs.py', 'check_depths.py']))
     SEQUOIA_TREE(donor, BUILD_DEPTHS.out.matrices, helperFiles(['check_depths.py'])[0])
+
+    if (assign) {
+        if (params.bulk_presence) {
+            matrix = requiredFile('bulk_presence')
+        } else {
+            RECOUNT_BULK_SITES(donor, bulk, cells, tuple(ref[0], ref[1]))
+            matrix = RECOUNT_BULK_SITES.out.matrix
+        }
+        tree = SEQUOIA_TREE.out.tree.map { dir -> dir.resolve("${donor}_fresh_3callers_nobulk_snv_for_MPBoot.fa.treefile") }
+        VARIANT_ASSIGNMENT(donor, tree, cb, hc, sc, matrix)
+    }
 }

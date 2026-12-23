@@ -19,7 +19,7 @@ def normalize_sample(name):
     return name
 
 
-def read_matrix(path):
+def read_matrix(path, exact_names=False):
     with open(path, newline="") as handle:
         reader = csv.DictReader(handle, delimiter="\t")
         if not reader.fieldnames:
@@ -28,7 +28,7 @@ def read_matrix(path):
         if missing:
             raise SystemExit(f"ERROR: missing {','.join(missing)} in {path}")
         sample_cols = [field for field in reader.fieldnames if field not in META]
-        names = [normalize_sample(col) for col in sample_cols]
+        names = sample_cols if exact_names else [normalize_sample(col) for col in sample_cols]
         if not names or len(set(names)) != len(names) or not all(names):
             raise SystemExit(f"ERROR: missing or colliding historical cell IDs in {path}: {names}")
         rows = []
@@ -72,6 +72,7 @@ def main():
     parser.add_argument("--out", required=True)
     parser.add_argument("--summary", required=True)
     parser.add_argument("--reference-merged")
+    parser.add_argument("--exact-names", action="store_true")
     args = parser.parse_args()
 
     inputs = [
@@ -88,10 +89,10 @@ def main():
     sample_order = None
     input_summaries = []
     for label, path in inputs:
-        rows, sample_cols = read_matrix(path)
+        rows, sample_cols = read_matrix(path, args.exact_names)
         if sample_order is None:
             sample_order = sample_cols
-        elif sample_cols != sample_order:
+        elif set(sample_cols) != set(sample_order):
             raise SystemExit(
                 f"ERROR: sample columns differ for {label}; got {sample_cols}, expected {sample_order}"
             )
@@ -113,7 +114,7 @@ def main():
 
     ref_stats = None
     if args.reference_merged:
-        ref_rows, ref_sample_cols = read_matrix(args.reference_merged)
+        ref_rows, ref_sample_cols = read_matrix(args.reference_merged, args.exact_names)
         ref_calls, ref_sites, ref_values = present_calls(ref_rows, ref_sample_cols)
         ref_stats = {
             "path": args.reference_merged,

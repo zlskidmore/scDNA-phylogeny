@@ -52,6 +52,10 @@ MANIFEST = (
         ('RECONSTRUCT:COUNT_SITES', 'COUNT_INTERVALS BAM_READCOUNT COUNT_TABLES CHECK_RECOUNT'),
         ('RECONSTRUCT', 'SCAN2_NORMALIZE CONSENSUS_OR ?HISTORICAL_MERGE')]),
     ('SEQUOIA', [('RECONSTRUCT', 'BUILD_DEPTHS SEQUOIA_TREE')]),
+    ('VARIANT ASSIGNMENT', [
+        ('RECONSTRUCT:RECOUNT_BULK_SITES:COUNT_SITES', '?COUNT_INTERVALS ?BAM_READCOUNT ?COUNT_TABLES ?CHECK_RECOUNT'),
+        ('RECONSTRUCT:RECOUNT_BULK_SITES', '?BULK_CELL_PRESENCE'),
+        ('RECONSTRUCT:VARIANT_ASSIGNMENT', '?HISTORICAL_MERGE ?ASSIGN_VARIANTS')]),
 )
 
 
@@ -66,7 +70,7 @@ def short(name):
 def manifest_rows(info, counts):
     registered = info['registered']
     remaining = registered.union(counts)
-    # FULL registers its final process after resolving all checkpoint branches.
+    # Use tree registration as the readiness marker for older FULL logs too.
     ready = 'FULL:RECONSTRUCT:SEQUOIA_TREE' in registered
     if info['full'] or any(n.startswith('FULL:') for n in remaining):
         for title, groups in MANIFEST:

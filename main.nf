@@ -21,9 +21,10 @@ include { JOINT_HC } from './subworkflows/haplotypecaller'
 include { COUNT_HC_BULK } from './subworkflows/hc_bulk_counts'
 include { ANNOTATE_HC_NORMAL } from './subworkflows/hc_normal_annotation'
 include { HC_SELECTION } from './subworkflows/hc_selection'
-include { helperFiles; primaryChromosomes; donorId; dbsnpReference; requiredFile; referenceFiles; mt9Limits; recountReference } from './subworkflows/inputs'
+include { helperFiles; primaryChromosomes; donorId; dbsnpReference; requiredFile; callerCounts; referenceFiles; mt9Limits; recountReference } from './subworkflows/inputs'
 include { PREPARE_NORMAL_BAM } from './subworkflows/prepare_normal_bam'
 include { READ_SAMPLESHEET } from './subworkflows/read_samplesheet'
+include { VARIANT_ASSIGNMENT; RECOUNT_BULK_SITES } from './subworkflows/variant_assignment'
 include { RECONSTRUCT } from './subworkflows/reconstruct'
 include { COUNT_SITES } from './subworkflows/recount'
 include { scanExecution; SCAN2_INPUTS; RUN_SCAN2; SCAN2_CALLS; savedObjects } from './subworkflows/scan2'
@@ -237,6 +238,28 @@ workflow REPLAY_CALLERS {
         helperFiles(['consensus_or.py']))
 }
 
+workflow ASSIGN_FROM_COUNTS {
+    donor = donorId()
+    tree = requiredFile('tree')
+    cb = callerCounts('conbase')
+    hc = callerCounts('hc4k')
+    sc = callerCounts('scan2')
+    if (params.bulk_presence) {
+        matrix = requiredFile('bulk_presence')
+    } else {
+        READ_SAMPLESHEET(requiredFile('samplesheet'), donor)
+        if (params.bulk_sites) {
+            sites = channel.value(requiredFile('bulk_sites'))
+        } else {
+            EXTRACT_BULK_SITES(donor, requiredFile('bulk_vcf'))
+            sites = EXTRACT_BULK_SITES.out.sites
+        }
+        RECOUNT_BULK_SITES(donor, sites, READ_SAMPLESHEET.out.cells, recountReference())
+        matrix = RECOUNT_BULK_SITES.out.matrix
+    }
+    VARIANT_ASSIGNMENT(donor, tree, cb, hc, sc, matrix)
+}
+
 workflow RECOUNT {
     donor = donorId()
     READ_SAMPLESHEET(requiredFile('samplesheet'), donor)
@@ -353,6 +376,7 @@ workflow {
     else if (params.entry == 'CONSENSUS') CONSENSUS()
     else if (params.entry == 'MATRICES') MATRICES()
     else if (params.entry == 'SEQUOIA') SEQUOIA()
+    else if (params.entry == 'VARIANT_ASSIGNMENT') ASSIGN_FROM_COUNTS()
     else if (params.entry == 'CHECKPOINTS') CHECKPOINTS()
 
     else error "Unknown --entry: ${params.entry}"

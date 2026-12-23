@@ -159,3 +159,33 @@ Both profiles use the digest pinned in `nextflow.config` for [zlskidmore/sequoia
 Nextflow 26.10.9 passed strict lint, synthetic local tests and a WashU `FULL` preview. These checks cover orchestration. A real end-to-end comparison on this version remains outstanding.
 
 The historical 14-cell replay with the earlier WashU R environment reproduced the three caller tables, 94,211 OR calls, the 23,836-site NR/NV pair, 22,312 filtered sites and 18,452 branch assignments. Tree topology and branch lengths matched. Bootstrap labels varied. These checks started at saved caller and count checkpoints. New-donor MT9 generation, caller-specific site set selection and matched bulk exclusion data require separate provenance. These checks do not establish equivalence between scattered and whole-genome GVCFs or validate a fresh end-to-end run.
+
+## Variant assignment
+
+`FULL` runs this step by default. Sequoia first infers the tree after excluding bulk sites. Assignment then evaluates those bulk sites alongside HC4K, Conbase-het and rescued SCAN2 sites. Every source uses evidence from **single-cell reads**. Sequoia's own statistical branch assignments remain in `phylogeny/`.
+
+Use the following synthetic example to rerun only assignment from an existing MPBoot Newick tree and three directories of `<cell_id>.counts` files. The tree needs a single `Ancestral` or `MRCA` outgroup and the same cells as the matrices. Use the original `historical_cell_names` setting. Preserve the counts in `work/` or use `--publish_intermediates true` on the original run.
+
+```bash
+nextflow run "$project/main.nf" -profile washu --entry VARIANT_ASSIGNMENT \
+    --donor_id demo --tree demo_snv_for_MPBoot.fa.treefile \
+    --hc4k_sites hc4k.tsv --hc4k_counts counts/hc4k \
+    --conbase_sites conbase.tsv --conbase_counts counts/conbase \
+    --scan2_sites scan2.tsv --scan2_counts counts/scan2 \
+    --bulk_presence bulk/var_presence.tsv --outdir replay
+```
+
+Each sites TSV has `CHROM POS REF ALT` columns separated by tabs. The optional `bulk_presence` checkpoint contains those columns plus one column per cell. A matrix with bulk tumors as columns cannot substitute for cell evidence. Without this checkpoint, provide `--samplesheet`, `--fasta` with adjacent `.fai`, and either `--bulk_sites` or `--bulk_vcf`. Only the bulk sites are recounted. A sites list takes priority over extracting PASS biallelic SNVs from the VCF.
+
+A covered cell with at least one alternate read is present (1). Covered cells without alternate reads are absent (0). Missing coverage (-1) disqualifies that row. A row matches a branch only when the present cells are exactly its descendant tips, with all other cells absent. This includes individual tips and the common branch of all sampled cells.
+
+Under `sequoia/variant_assignment/`:
+
+| Output | Contents |
+| --- | --- |
+| `clade_and_tips_counts.all_dedup.tsv` | Branch IDs, descendant cells, counts by source, total rows and unique variants per branch |
+| `variants_by_source.tsv` | Each matching variant with its branch ID and caller, including repeated observations |
+| `merged_per_clade_or_tip/*.merged.uniq.refalt.list` | One deduplicated site list per branch or tip |
+| `merged.uniq.refalt.list` | Unique assigned sites across the tree |
+
+Deduplication uses chromosome, position, reference and alternate allele. Branch IDs are local to the rooted assignment tree. Compare branches by descendant cell membership across runs, since Sequoia's branch numbers can differ.

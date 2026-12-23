@@ -63,7 +63,7 @@ For a fresh run, the tumor alignment and prepared normal feed [bulk read countin
 
 For replay, `hc_annotated` takes priority over `hc4k_sites`, then generated annotations. With a checkpoint, omit the tumor alignment and all five MT9 settings to skip master-table generation. Supplying a tumor alignment still builds the master table. Supply either all five MT9 settings or none. Bulk exclusion is independent.
 
-The samplesheet maps alignment `sample_id` to the downstream `cell_id`. For historical cohort prefixes, enable `historical_cell_names` and use the short donor_sc_number as cell_id with the full alignment ID in sample_id. Leave historical naming off to preserve exact cell IDs in SCAN2 normalization and the Sequoia matrices. Supply `bulk_presence` to request the separate historical wide matrix. To restart from saved SCAN2 cell objects instead of submitting a new master, set `scan2_objects` to the call_mutations directory containing one subdirectory per sample_id. That path requires no job limit or SCAN2 reference bundle.
+The samplesheet maps alignment `sample_id` to the downstream `cell_id`. For historical cohort prefixes, enable `historical_cell_names` and use the short donor_sc_number as cell_id with the full alignment ID in sample_id. Leave historical naming off to preserve exact cell IDs in SCAN2 normalization and the Sequoia matrices. By default, `FULL` recounts bulk sites in each single cell for [variant assignment](downstream.md#variant-assignment). Supply `bulk_presence` to reuse a wide matrix of those same sites across the single cells. Set `"variant_assignment": false` to skip assignment and the extra recount. A supplied `bulk_presence` still requests the historical merge in that mode. To restart from saved SCAN2 cell objects instead of submitting a new master, set `scan2_objects` to the call_mutations directory containing one subdirectory per sample_id. That path requires no job limit or SCAN2 reference bundle.
 
 For saved single-cell calls, set `gvcf_dir` to the directory of indexed GVCFs named by cell ID. This skips single-cell HaplotypeCaller and still runs joint genotyping. See [restart and recovery](recovery.md) for both caller checkpoints and fresh-run instructions.
 
@@ -163,7 +163,7 @@ products when generated, using the existing filenames.
 | `haplotypecaller/` | Normalized calls, master table, MT9 and HC4K sites |
 | `scan2/` | Per-cell objects, sample list, rescued mutations and normalized calls |
 | `consensus/` | OR calls, missed calls and summary metrics |
-| `sequoia/` | Bulk exclusion sites, total and variant depth matrices, phylogeny results |
+| `sequoia/` | Bulk exclusion sites, total and variant depth matrices, phylogeny results and per-branch variant lists |
 
 Use `--publish_intermediates` or set `"publish_intermediates": true` in the JSON
 to restore the previous output set, including converted BAMs, per-cell GVCFs,
@@ -177,8 +177,9 @@ off does not delete files published earlier.
 1. A read-group header check gates germline, single-cell calling and native SCAN2 on the expected normal sample. Germline GATK runs on 24 chromosomes. Independent single-cell HaplotypeCaller tasks feed joint calling and subtraction against the unfiltered normal VCF.
 2. Conbase preparation is shared. The consensus branch uses dbSNP-restricted normal markers. A second, separately published Conbase run uses all heterozygous normal SNPs for the phylogeny. Its mutation table supplies the four site columns. These outputs live in conbase/calls and conbase/het.
 3. SCAN2 runs its own scheduler. The master validates the expected set of nonempty object files before rescue. Rescue yields the third site list.
-4. The workflow recounts each cell against each of the Conbase-het, HC4K and SCAN2 site lists. It normalizes SCAN2 at 6/3 and builds the three-way OR from the three normalized tables. The optional wide presence matrix uses 1/1. A valid header-only site list contributes no rows and retains the cell columns. Check the caller and filtering thresholds if this is unexpected. Invalid headers and a final matrix without variants still fail.
+4. The workflow recounts each cell against each of the Conbase-het, HC4K and SCAN2 site lists. It normalizes SCAN2 at 6/3 and builds the three-way OR from the three normalized tables. The assignment matrices use 1/1. A valid header-only site list contributes no rows and retains the cell columns. Check the caller and filtering thresholds if this is unexpected. Invalid headers and a final matrix without variants still fail.
 5. The depth branch independently constructs paired NR/NV matrices, removes common bulk sites, checks row and column identity, and invokes Sequoia and MPBoot. Inspect the assigned mutation table, Newick tree and PDFs under sequoia/phylogeny.
+6. `VARIANT_ASSIGNMENT` matches four presence matrices to the resulting tree. See `sequoia/variant_assignment/` for counts, caller evidence and deduplicated lists.
 
 A complete execution is still subject to biological comparison. Check sample identities, caller site and genotype records, matrix axes, excluded sites, tree topology and branch assignments. Record bootstrap label differences separately. A successful preview or synthetic test alone does not establish agreement.
 
