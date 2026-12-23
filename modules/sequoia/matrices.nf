@@ -18,10 +18,9 @@ process BUILD_DEPTHS {
     path 'dimensions.txt'
 
     script:
-    def exclude = params.exclude_bulk.toString().toBoolean()
-    prefix = exclude ? '3callersnobulk' : 'allcallers'
-    def labels = exclude ? 'conbase_het hc scan2_wrescue' : 'conbase_het hc scan2_wrescue bulk'
-    def options = exclude ? '--bulk-totaldepth bulk.tsv --bulk-variantdepth bulk_evidence' : '--include-bulk'
+    prefix = params.phylogeny_mode
+    def labels = prefix == 'allcallers' ? 'conbase_het hc scan2_wrescue bulk' : 'conbase_het hc scan2_wrescue'
+    def options = prefix == 'exclude_bulk' ? '--bulk-totaldepth bulk.tsv --bulk-variantdepth bulk_evidence' : ''
     """
     for label in ${labels}; do
         counts="\${label}_counts"
@@ -32,7 +31,7 @@ process BUILD_DEPTHS {
             --sequoia-totaldepth "input/\${label}_totaldepth.tsv" --sequoia-variantdepth "input/\${label}_variantdepth.tsv"
     done
     python3 -B "helpers/merge_and_exclude_sequoia_inputs.py" --work-dir . \\
-        --labels ${labels} ${options}
+        --mode ${prefix} --labels ${labels} ${options}
     python3 -B "helpers/check_depths.py" input/${prefix}_{totaldepth,variantdepth}.tsv > dimensions.txt
     """
 }

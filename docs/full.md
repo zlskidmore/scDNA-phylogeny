@@ -20,7 +20,7 @@ Copy the synthetic [JSON](full.example.json) and [samplesheet](samplesheet.examp
 | hc_mt9_max_tumor_vaf, hc_mt9_max_normal_vaf | Maximum bulk allele fractions for MT9. |
 | scan2_resources | For raw SCAN2 only. Directory containing the uncompressed SCAN2 dbSNP VCF and index, Eagle resources and 6 Mb BED described in [downstream.md](downstream.md) |
 | scan2_gatk | Optional. Keep `native` for the historical workflow. See [experimental Nextflow scatter and gather](downstream.md#optional-nextflow-gatk-scatter-and-gather). |
-| bulk_vcf | Matched hard-filtered somatic VCF or VCF.gz. Required unless bulk_sites is supplied. |
+| bulk_vcf | Matched hard-filtered somatic VCF or VCF.gz. Required unless bulk_sites is supplied or singlecell mode runs without assignment. |
 | bulk_sites | Optional checkpoint TSV with CHROM, POS, REF, ALT columns. Takes precedence over bulk_vcf. |
 
 ### WashU scheduling
@@ -54,14 +54,17 @@ nextflow run "$project/main.nf" -profile washu --entry BULK_EXCLUSION \
 
 The process retains exact PASS records with one distinct A/C/G/T base on each side, skips multiallelic records and writes unique, lexicographically sorted rows to `sequoia/<donor>.bulk_sites.tsv`. It stops if no sites qualify. FILTER=. does not qualify. No depth or VAF cutoffs are applied.
 
-The `exclude_bulk` flag controls the sites used to build the tree.
+Set `"phylogeny_mode": "singlecell"` in JSON or pass `--phylogeny_mode singlecell` to change which sites contribute to the tree. All three single-cell callers still run. Every mode uses read depths from single-cell BAMs.
 
-| Value | Tree input |
-| --- | --- |
-| `true` (default) | `3callers_nobulk` removes matched bulk variants even if a single-cell caller found them. |
-| `false` | `allcallers` combines all three callers with bulk candidates, counting each shared site once. |
+| Mode | Single-cell only | Shared with bulk | Bulk only |
+| --- | --- | --- | --- |
+| `allcallers` (default) | Include | Include once | Include |
+| `singlecell` | Include | Include once | Omit |
+| `exclude_bulk` | Include | Omit | Omit |
 
-Set `"exclude_bulk": false` in the JSON or pass `--exclude_bulk false`. Both modes require `bulk_sites` or `bulk_vcf`. Bulk candidates use depths from each single-cell BAM. The workflow shares one recount between tree building and assignment. It skips that recount only when excluding bulk and disabling assignment together. The OR consensus and the four sources used for assignment are unchanged. Changing the tree can change the resulting assignments.
+Matrix and tree filenames use the mode name.
+
+`FULL` needs `bulk_sites` or `bulk_vcf` unless you select `singlecell` and disable variant assignment. The matched tumor and normal alignments are still required for HC filtering. Tree building and assignment share the same bulk-site recount when both need it. The OR consensus and the four sources used for assignment are unchanged. Changing the tree can change the resulting assignments.
 
 Use separate output directories when comparing trees so the assignment reports stay separate. Reuse the same work directory and `-resume` to reuse completed counts.
 
@@ -188,7 +191,7 @@ off does not delete files published earlier.
 2. Conbase preparation is shared. The consensus branch uses dbSNP-restricted normal markers. A second, separately published Conbase run uses all heterozygous normal SNPs for the phylogeny. Its mutation table supplies the four site columns. These outputs live in conbase/calls and conbase/het.
 3. SCAN2 runs its own scheduler. The master validates the expected set of nonempty object files before rescue. Rescue yields the third site list.
 4. The workflow recounts each cell against each of the Conbase-het, HC4K and SCAN2 site lists. It normalizes SCAN2 at 6/3 and builds the three-way OR from the three normalized tables. The assignment matrices use 1/1. A valid header-only site list contributes no rows and retains the cell columns. Check the caller and filtering thresholds if this is unexpected. Invalid headers and a final matrix without variants still fail.
-5. The depth branch independently constructs paired NR/NV matrices, applies the bulk-site setting, checks row and column identity, and invokes Sequoia and MPBoot. Inspect the assigned mutation table, Newick tree and PDFs under sequoia/phylogeny.
+5. The depth branch independently constructs paired NR/NV matrices, applies the selected phylogeny mode, checks row and column identity, and invokes Sequoia and MPBoot. Inspect the assigned mutation table, Newick tree and PDFs under sequoia/phylogeny.
 6. `VARIANT_ASSIGNMENT` matches four presence matrices to the resulting tree. See `sequoia/variant_assignment/` for counts, caller evidence and deduplicated lists.
 
 A complete execution is still subject to biological comparison. Check sample identities, caller site and genotype records, matrix axes, excluded sites, tree topology and branch assignments. Record bootstrap label differences separately. A successful preview or synthetic test alone does not establish agreement.

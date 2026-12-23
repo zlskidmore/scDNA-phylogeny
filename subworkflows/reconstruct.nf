@@ -2,7 +2,7 @@ include { CONSENSUS_OR } from '../modules/consensus/or'
 include { SCAN2_NORMALIZE } from '../modules/scan2/rescue'
 include { BUILD_DEPTHS } from '../modules/sequoia/matrices'
 include { SEQUOIA_TREE } from '../modules/sequoia/tree'
-include { excludeBulk; helperFiles } from './inputs'
+include { phylogenyMode; helperFiles } from './inputs'
 include { COUNT_SITES } from './recount'
 include { VARIANT_ASSIGNMENT; RECOUNT_BULK_SITES } from './variant_assignment'
 
@@ -23,7 +23,7 @@ workflow RECONSTRUCT {
     if (!(params.variant_assignment.toString() in ['true', 'false'])) {
         error 'Expected true or false for --variant_assignment'
     }
-    exclude = excludeBulk()
+    mode = phylogenyMode()
     assign = params.variant_assignment.toString().toBoolean()
 
     // Only approved site sets enter the phylogeny. OR calls are independent.
@@ -40,17 +40,23 @@ workflow RECONSTRUCT {
     CONSENSUS_OR(donor, conbaseCalls, hcCalls, SCAN2_NORMALIZE.out.calls,
         helperFiles(['consensus_or.py']))
     // Both consumers use the same per-cell recount, even when sites overlap.
-    if (assign || !exclude) {
+    if (assign || mode == 'allcallers') {
         RECOUNT_BULK_SITES(bulk, cells, tuple(ref[0], ref[1]))
     }
-    evidence = exclude ? bulk.map { sites -> tuple(sites, sites) } : RECOUNT_BULK_SITES.out.evidence
+    if (mode == 'allcallers') {
+        evidence = RECOUNT_BULK_SITES.out.evidence
+    } else if (mode == 'exclude_bulk') {
+        evidence = bulk.map { sites -> tuple(sites, sites) }
+    } else {
+        evidence = tuple([], [])
+    }
     BUILD_DEPTHS(donor, cb, hc, sc, evidence,
         helperFiles(['build_sequoia_nr_nv_from_counts.py', 'merge_and_exclude_sequoia_inputs.py', 'check_depths.py']))
     SEQUOIA_TREE(donor, BUILD_DEPTHS.out.matrices, helperFiles(['check_depths.py'])[0])
 
     if (assign) {
         tree = SEQUOIA_TREE.out.tree.map { dir ->
-            dir.resolve("${donor}_fresh_${exclude ? '3callers_nobulk' : 'allcallers'}_snv_for_MPBoot.fa.treefile")
+            dir.resolve("${donor}_fresh_${mode}_snv_for_MPBoot.fa.treefile")
         }
         VARIANT_ASSIGNMENT(donor, tree, cb, hc, sc, RECOUNT_BULK_SITES.out.evidence)
     }

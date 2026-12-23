@@ -21,7 +21,7 @@ include { JOINT_HC } from './subworkflows/haplotypecaller'
 include { COUNT_HC_BULK } from './subworkflows/hc_bulk_counts'
 include { ANNOTATE_HC_NORMAL } from './subworkflows/hc_normal_annotation'
 include { HC_SELECTION } from './subworkflows/hc_selection'
-include { helperFiles; primaryChromosomes; donorId; dbsnpReference; requiredFile; callerCounts; referenceFiles; mt9Limits; recountReference } from './subworkflows/inputs'
+include { phylogenyMode; helperFiles; primaryChromosomes; donorId; dbsnpReference; requiredFile; callerCounts; referenceFiles; mt9Limits; recountReference } from './subworkflows/inputs'
 include { PREPARE_NORMAL_BAM } from './subworkflows/prepare_normal_bam'
 include { READ_SAMPLESHEET } from './subworkflows/read_samplesheet'
 include { VARIANT_ASSIGNMENT; RECOUNT_BULK_SITES } from './subworkflows/variant_assignment'
@@ -127,6 +127,7 @@ workflow MATRICES {
 workflow SEQUOIA {
     donor = donorId()
     if (params.nr || params.nv) {
+        phylogenyMode()
         matrices = tuple(requiredFile('nr'), requiredFile('nv'))
     } else {
         DEPTH_INPUTS(donor)
@@ -305,7 +306,9 @@ workflow FULL {
     if (params.chromosomes) error 'FULL always calls the complete primary chromosome set'
     ref = referenceFiles()
     db = dbsnpReference()
-    if (params.bulk_sites) {
+    if (phylogenyMode() == 'singlecell' && params.variant_assignment.toString() == 'false') {
+        bulk = channel.empty()
+    } else if (params.bulk_sites) {
         bulk = channel.value(requiredFile('bulk_sites'))
     } else {
         EXTRACT_BULK_SITES(donor, requiredFile('bulk_vcf'))

@@ -69,33 +69,21 @@ def main():
     parser.add_argument("--labels", nargs="+", required=True)
     parser.add_argument("--bulk-totaldepth")
     parser.add_argument("--bulk-variantdepth")
-    parser.add_argument("--include-bulk", action="store_true")
+    parser.add_argument("--mode", required=True, choices=["allcallers", "singlecell", "exclude_bulk"])
     args = parser.parse_args()
 
     work_dir = Path(args.work_dir)
-    if args.include_bulk:
-        if "bulk" not in args.labels:
-            parser.error("--include-bulk requires the bulk depth matrices")
-    else:
-        bulk_sites = read_bulk_site_ids(args.bulk_totaldepth, args.bulk_variantdepth)
+    if ("bulk" in args.labels) != (args.mode == "allcallers"):
+        parser.error("Bulk depth matrices are required only for allcallers")
+    excluded = set()
+    if args.mode == "exclude_bulk":
+        excluded = read_bulk_site_ids(args.bulk_totaldepth, args.bulk_variantdepth)
 
     for suffix in ["totaldepth", "variantdepth"]:
-        header, merged_rows = merge_label_matrices(work_dir, args.labels, suffix)
-        if args.include_bulk:
-            write_sequoia_matrix(work_dir / "input" / f"allcallers_{suffix}.tsv", header, merged_rows)
-            continue
-        write_sequoia_matrix(work_dir / "input" / f"3callers_{suffix}.tsv", header, merged_rows)
-
-        nobulk_rows = [row for row in merged_rows if row[0] not in bulk_sites]
-        write_sequoia_matrix(
-            work_dir / "input" / f"3callersnobulk_{suffix}.tsv",
-            header,
-            nobulk_rows,
-        )
-
-        print(f"{suffix}: 3callers_rows={len(merged_rows)}")
-        print(f"{suffix}: bulk_excluded_rows={len(merged_rows) - len(nobulk_rows)}")
-        print(f"{suffix}: 3callersnobulk_rows={len(nobulk_rows)}")
+        header, rows = merge_label_matrices(work_dir, args.labels, suffix)
+        selected = [row for row in rows if row[0] not in excluded]
+        write_sequoia_matrix(work_dir / "input" / f"{args.mode}_{suffix}.tsv", header, selected)
+        print(f"{suffix}: {args.mode} rows={len(selected)}, excluded={len(rows) - len(selected)}")
 
 
 if __name__ == "__main__":
