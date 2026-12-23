@@ -13,8 +13,8 @@ Keep the run directory and Nextflow cache for restart. Use the same entry point 
 
 ## Historical checkpoint replay
 
-- `REPLAY_CALLERS` requires `donor_id`, `conbase_json`, `subtracted_vcf`, `rescued_muts` and `scan2_counts`. It regenerates normalized calls and OR consensus. If VCF sample names differ from cell IDs, provide `--samplesheet` with donor_id, cell_id and sample_id. Replay only reads the identifiers. Without a sheet, the VCF names must match the Conbase and SCAN2 cells, allowing historical name normalization when `historical_cell_names` is enabled. Ambiguous or inconsistent cell sets stop replay.
-- `CONSENSUS` alone accepts `conbase_calls`, `hc_calls` and `scan2_calls` as normalized long TSVs plus `donor_id`. Check that the same cell namespace and genome build are used. Each distinct passing CHROM/POS/REF/ALT/CELL tuple contributes once.
+- `REPLAY_CALLERS` requires `donor_id`, `conbase_json`, `subtracted_vcf`, `rescued_muts` and `scan2_counts`. It regenerates normalized calls and OR consensus. If VCF sample names differ from cell IDs, provide `--samplesheet` with donor_id, cell_id and sample_id. Replay only reads the identifiers. Without a sheet, the VCF names must match the Conbase and SCAN2 cells exactly. Ambiguous or inconsistent cell sets stop replay.
+- `CONSENSUS` alone accepts `conbase_calls`, `hc_calls` and `scan2_calls` as normalized long TSVs plus `donor_id`. Supply `--samplesheet` to check all reported cell IDs against its `cell_id` column. Use the same genome build for every caller. Each distinct passing CHROM/POS/REF/ALT/CELL tuple contributes once.
 - `CHECKPOINTS` runs both `REPLAY_CALLERS` and `SEQUOIA`. Include the inputs for both workflows. Neither the OR table nor the wide presence table is an input to phylogeny.
 
 ## Single-cell HaplotypeCaller
@@ -135,7 +135,7 @@ After full VCF comparison, run `SCAN2_MASTER` with `--scan2_gatk nextflow` to va
 ## Recount, depth matrices and Sequoia
 
 1. `RECOUNT` takes `donor_id`, `samplesheet`, `fasta` with .fai and one or more of `conbase_sites`, `hc4k_sites`, `scan2_sites`. Each is a tab-separated CHROM, POS, REF, ALT table with a header and one-based positions. Use the historical Conbase-het, HC4K and rescued SCAN2 lists for replication. Each site list is converted into zero-based BED intervals for bam-readcount and one-based positions for the count tables. Two recount jobs may run concurrently. Outputs are under `counts/{conbase,hc4k,scan2}`.
-2. `MATRICES` requires `donor_id`, all three site tables, the corresponding directories `conbase_counts`, `hc4k_counts`, `scan2_counts`, and any inputs needed for the [phylogeny mode](full.md#bulk-sites-and-tree-reconstruction). For `allcallers` (default), provide `--bulk_sites` and `--bulk_counts` (the single-cell counts in `counts/bulk/`). For `singlecell`, no bulk inputs are needed. For `exclude_bulk`, supply `bulk_nr` and `bulk_nv` with CHROM, POS, REF, ALT columns for exclusion. Each count directory should contain exactly one .counts per cell with columns CHROM, POS, cov, A, C, T, G, N. Use the same cells in every directory. With `historical_cell_names` enabled, historical filenames containing _sc_ followed by digits are reduced to sc_<number> for Sequoia. Missing coverage has NR=0 and NV=0. Reference support has positive NR and NV=0.
+2. `MATRICES` requires `donor_id`, all three site tables, the corresponding directories `conbase_counts`, `hc4k_counts`, `scan2_counts`, and any inputs needed for the [phylogeny mode](full.md#bulk-sites-and-tree-reconstruction). For `allcallers` (default), provide `--bulk_sites` and `--bulk_counts` (the single-cell counts in `counts/bulk/`). For `singlecell`, no bulk inputs are needed. For `exclude_bulk`, supply `bulk_nr` and `bulk_nv` with CHROM, POS, REF, ALT columns for exclusion. Each count directory should contain exactly one .counts per cell with columns CHROM, POS, cov, A, C, T, G, N. Use the same cells in every directory. The filename `<cell_id>.counts` supplies the exact cell ID. Missing coverage has NR=0 and NV=0. Reference support has positive NR and NV=0.
 3. `SEQUOIA` accepts the same inputs as `MATRICES` or a precomputed pair of depth matrices as shown below.
 
 ## Run Sequoia from depth matrices
@@ -163,7 +163,7 @@ The historical 14-cell replay with the earlier WashU R environment reproduced th
 
 `FULL` runs this step by default. Regardless of `phylogeny_mode`, assignment evaluates bulk sites alongside HC4K, Conbase-het and rescued SCAN2 sites. Every source uses evidence from **single-cell reads**. Sequoia's own statistical branch assignments remain in `phylogeny/`.
 
-Use the following synthetic example to rerun only assignment from an existing MPBoot Newick tree and three directories of `<cell_id>.counts` files. The tree needs a single `Ancestral` or `MRCA` outgroup and the same cells as the matrices. Use the original `historical_cell_names` setting. Preserve the counts in `work/` or use `--publish_intermediates true` on the original run.
+Use the following synthetic example to rerun only assignment from an existing MPBoot Newick tree and three directories of `<cell_id>.counts` files. The tree needs a single `Ancestral` or `MRCA` outgroup and the same cells as the matrices. Tree labels must match the count filenames without the `.counts` suffix. Preserve the counts in `work/` or use `--publish_intermediates true` on the original run.
 
 ```bash
 nextflow run "$project/main.nf" -profile washu --entry VARIANT_ASSIGNMENT \

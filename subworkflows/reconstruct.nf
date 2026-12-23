@@ -2,7 +2,7 @@ include { CONSENSUS_OR } from '../modules/consensus/or'
 include { SCAN2_NORMALIZE } from '../modules/scan2/rescue'
 include { BUILD_DEPTHS } from '../modules/sequoia/matrices'
 include { SEQUOIA_TREE } from '../modules/sequoia/tree'
-include { phylogenyMode; helperFiles } from './inputs'
+include { phylogenyMode; helperFiles; requiredFile } from './inputs'
 include { COUNT_SITES } from './recount'
 include { VARIANT_ASSIGNMENT; RECOUNT_BULK_SITES } from './variant_assignment'
 
@@ -38,7 +38,7 @@ workflow RECONSTRUCT {
     SCAN2_NORMALIZE(donor, scanSites, sc.map { _sites, counts -> counts },
         helperFiles(['sam_counts_to_var_presence.py', 'sam_var_presence_to_consensus_tsv.py']))
     CONSENSUS_OR(donor, conbaseCalls, hcCalls, SCAN2_NORMALIZE.out.calls,
-        helperFiles(['consensus_or.py']))
+        requiredFile('samplesheet'), helperFiles(['consensus_or.py']))
     // Both consumers use the same per-cell recount, even when sites overlap.
     if (assign || mode == 'allcallers') {
         RECOUNT_BULK_SITES(bulk, cells, tuple(ref[0], ref[1]))

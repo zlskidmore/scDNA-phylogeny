@@ -29,8 +29,20 @@ class CallIdentityTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.parse(header + key + suffix + '\n')
 
-    def test_matrix_preserves_cell_id_unless_historical(self):
+    def test_matrix_preserves_cell_id(self):
         with patch('build_sequoia_nr_nv_from_counts.read_counts', return_value={}):
             names = ['library_sc_01.counts']
             self.assertEqual(build_rows([], names)[0], ['library_sc_01'])
-            self.assertEqual(build_rows([], names, historical=True)[0], ['sc_01'])
+
+    def test_consensus_checks_membership_before_pass_filter(self):
+        header = 'CHROM\tPOS\tREF\tALT\tCELL\tPASS\n'
+        expected = {'P21_sc_5', '100_hsc_3', '100_mpp_3'}
+        for name in expected:
+            row = f'chr1\t1\tA\tC\t{name}\t1\n'
+            with patch('builtins.open', return_value=io.StringIO(header + row)):
+                self.assertEqual(len(parse_call_tsv('calls', 'hc', expected)), 1)
+        for flag in ('0', '1'):
+            row = f'chr1\t1\tA\tC\t21_sc_5\t{flag}\n'
+            with patch('builtins.open', return_value=io.StringIO(header + row)):
+                with self.assertRaisesRegex(ValueError, '21_sc_5'):
+                    parse_call_tsv('calls', 'scan2', expected)

@@ -117,7 +117,7 @@ workflow GERMLINE_FILTER {
 
 workflow CONSENSUS {
     CONSENSUS_OR(donorId(), requiredFile('conbase_calls'), requiredFile('hc_calls'), requiredFile('scan2_calls'),
-        helperFiles(['consensus_or.py']))
+        params.samplesheet ? requiredFile('samplesheet') : [], helperFiles(['consensus_or.py']))
 }
 
 workflow MATRICES {
@@ -228,7 +228,7 @@ workflow REPLAY_CALLERS {
     vcf = requiredFile('subtracted_vcf')
     counts = requiredFile('scan2_counts')
     REPLAY_IDENTITIES(donor, vcf, stats, counts, params.samplesheet ? requiredFile('samplesheet') : [],
-        helperFiles(['replay_identities.py', 'hc_cohort_p21_filter_to_tsv.py', 'sam_var_presence_to_consensus_tsv.py']))
+        helperFiles(['replay_identities.py', 'hc_cohort_p21_filter_to_tsv.py']))
     REPLAY_CONBASE(tuple(donor, stats))
     HC_NORMALIZE(donor, vcf, REPLAY_IDENTITIES.out.map { namesFile -> namesFile.readLines() },
         helperFiles(['hc_cohort_p21_filter_to_tsv.py', 'filter_hc_historical_primary_chroms.py']))
@@ -236,7 +236,7 @@ workflow REPLAY_CALLERS {
     SCAN2_NORMALIZE(donor, SCAN2_SITES.out.sites, requiredFile('scan2_counts'),
         helperFiles(['sam_counts_to_var_presence.py', 'sam_var_presence_to_consensus_tsv.py']))
     CONSENSUS_OR(donor, REPLAY_CONBASE.out.normalized.map { _id, tsv -> tsv }, HC_NORMALIZE.out.calls, SCAN2_NORMALIZE.out.calls,
-        helperFiles(['consensus_or.py']))
+        params.samplesheet ? requiredFile('samplesheet') : [], helperFiles(['consensus_or.py']))
 }
 
 workflow ASSIGN_FROM_COUNTS {

@@ -1,4 +1,4 @@
-"""Synthetic regressions for historical names, caller replay and consensus output."""
+"""Synthetic regressions for exact cell IDs, caller replay and consensus output."""
 import io
 from pathlib import Path
 import subprocess
@@ -27,18 +27,17 @@ class HardeningTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'one-to-one'):
             replay_map('demo', ['libB', 'libA'], cells, cells, sheet * 2)
 
-    def test_historical_replay(self):
-        self.assertEqual(replay_map('100', ['old_100_sc_1.bam'], ['100_sc_1'],
-                                    ['prefix_100_sc_1'], historical=True),
-                         ['old_100_sc_1.bam:100_sc_1'])
+    def test_replay_requires_exact_names(self):
+        with self.assertRaisesRegex(ValueError, 'differ'):
+            replay_map('100', ['100_sc_1'], ['100_sc_1'], ['prefix_100_sc_1'])
 
-    def test_historical_header_without_sites(self):
+    def test_exact_header_without_sites(self):
         text = 'plateA_sc_1\tplateA_sc_2\tCHROM\tPOS\tREF\tALT\n'
         with patch('builtins.open', return_value=io.StringIO(text)):
-            self.assertEqual(read_matrix('calls.tsv'), ([], ['sc_1', 'sc_2']))
+            self.assertEqual(read_matrix('calls.tsv'), ([], ['plateA_sc_1', 'plateA_sc_2']))
 
-    def test_historical_collision(self):
-        text = 'plateA_sc_1\tplateB_sc_1\tCHROM\tPOS\tREF\tALT\n1\t0\tchr1\t1\tA\tG\n'
+    def test_duplicate_header(self):
+        text = 'plateA_sc_1\tplateA_sc_1\tCHROM\tPOS\tREF\tALT\n1\t0\tchr1\t1\tA\tG\n'
         with patch('builtins.open', return_value=io.StringIO(text)):
             with self.assertRaisesRegex(SystemExit, 'colliding'):
                 read_matrix('calls.tsv')

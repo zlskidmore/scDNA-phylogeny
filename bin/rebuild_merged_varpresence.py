@@ -5,21 +5,13 @@ import argparse
 import csv
 import hashlib
 import os
-import re
 from collections import Counter
 
 
 META = ["CHROM", "POS", "REF", "ALT"]
 
 
-def normalize_sample(name):
-    match = re.search(r"(?:^|[-_])(sc_\d+|hsc_\d+|mpp_\d+)(?:\.|$)", name)
-    if match:
-        return match.group(1)
-    return name
-
-
-def read_matrix(path, exact_names=False):
+def read_matrix(path):
     with open(path, newline="") as handle:
         reader = csv.DictReader(handle, delimiter="\t")
         if not reader.fieldnames:
@@ -28,16 +20,9 @@ def read_matrix(path, exact_names=False):
         if missing:
             raise SystemExit(f"ERROR: missing {','.join(missing)} in {path}")
         sample_cols = [field for field in reader.fieldnames if field not in META]
-        names = sample_cols if exact_names else [normalize_sample(col) for col in sample_cols]
-        if not names or len(set(names)) != len(names) or not all(names):
-            raise SystemExit(f"ERROR: missing or colliding historical cell IDs in {path}: {names}")
-        rows = []
-        for row in reader:
-            out = {name: row[col] for name, col in zip(names, sample_cols)}
-            for field in META:
-                out[field] = row[field]
-            rows.append(out)
-        return rows, names
+        if not sample_cols or len(set(sample_cols)) != len(sample_cols) or not all(sample_cols):
+            raise SystemExit(f"ERROR: missing or colliding cell IDs in {path}: {sample_cols}")
+        return list(reader), sample_cols
 
 
 def present_calls(rows, sample_cols):
@@ -72,7 +57,6 @@ def main():
     parser.add_argument("--out", required=True)
     parser.add_argument("--summary", required=True)
     parser.add_argument("--reference-merged")
-    parser.add_argument("--exact-names", action="store_true")
     args = parser.parse_args()
 
     inputs = [
@@ -89,7 +73,7 @@ def main():
     sample_order = None
     input_summaries = []
     for label, path in inputs:
-        rows, sample_cols = read_matrix(path, args.exact_names)
+        rows, sample_cols = read_matrix(path)
         if sample_order is None:
             sample_order = sample_cols
         elif set(sample_cols) != set(sample_order):
@@ -114,7 +98,7 @@ def main():
 
     ref_stats = None
     if args.reference_merged:
-        ref_rows, ref_sample_cols = read_matrix(args.reference_merged, args.exact_names)
+        ref_rows, ref_sample_cols = read_matrix(args.reference_merged)
         ref_calls, ref_sites, ref_values = present_calls(ref_rows, ref_sample_cols)
         ref_stats = {
             "path": args.reference_merged,

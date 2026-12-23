@@ -6,7 +6,6 @@ setDTthreads(1)
 args <- commandArgs(trailingOnly = TRUE)
 tree <- read.tree(args[1])
 out <- args[4]
-historical <- as.logical(args[5])
 sources <- c("bulk", "hc", "conbase", "scan2")
 paths <- c(args[2], file.path(args[3], sources[-1], "var_presence.tsv"))
 site <- c("CHROM", "POS", "REF", "ALT")
@@ -43,8 +42,6 @@ assign_source <- function(path, source) {
         stop("Invalid presence header for ", source)
     columns <- which(!names(x) %in% site)
     labels <- names(x)[columns]
-    if (historical)
-        labels <- sub("^(.*[-_])?((sc|hsc|mpp)_[0-9]+)(\\..*)?$", "\\2", labels)
     if (anyDuplicated(labels) || !setequal(labels, cells))
         stop("Tree and ", source, " cell IDs differ. Missing: ", key(setdiff(cells, labels)),
              " Extra: ", key(setdiff(labels, cells)))

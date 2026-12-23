@@ -13,6 +13,6 @@ process REPLAY_IDENTITIES {
 
     script:
     """
-    PYTHONPATH="\$PWD/helpers" python3 -B helpers/replay_identities.py "${donor}" "${vcf}" ${params.historical_cell_names ? 'true' : 'false'} > sample_map.txt
+    PYTHONPATH="\$PWD/helpers" python3 -B helpers/replay_identities.py "${donor}" "${vcf}" > sample_map.txt
     """
 }

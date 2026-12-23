@@ -3,18 +3,10 @@
 
 import argparse
 import csv
-import re
 import sys
 
 
 PRIMARY_CHROMS = {f"chr{i}" for i in range(1, 23)} | {"chrX", "chrY"}
-
-
-def normalize_cell_name(sample):
-    match = re.search(r"(\d+_sc_\d+)", sample)
-    if match:
-        return match.group(1)
-    return sample
 
 
 def is_snv(ref, alt):
@@ -29,7 +21,6 @@ def main():
     parser.add_argument("--present-value", default="1", help="Value treated as present")
     parser.add_argument("--primary-only", action="store_true", help="Keep chr1-22/chrX/chrY only")
     parser.add_argument("--snv-only", action="store_true", help="Keep single-nucleotide REF/ALT only")
-    parser.add_argument('--historical-cell-names', action='store_true')
     args = parser.parse_args()
 
     with open(args.var_presence, newline="") as inf:
@@ -43,9 +34,8 @@ def main():
             raise SystemExit(f"ERROR: missing required columns: {','.join(missing)}")
 
         sample_cols = [c for c in reader.fieldnames if c not in required]
-        cells = [normalize_cell_name(c) if args.historical_cell_names else c for c in sample_cols]
-        if len(set(cells)) != len(cells):
-            raise SystemExit("ERROR: duplicate cell identities after SCAN2 name normalization")
+        if len(set(sample_cols)) != len(sample_cols):
+            raise SystemExit("ERROR: duplicate SCAN2 cell IDs")
         if not sample_cols:
             raise SystemExit("ERROR: no sample columns found")
 
@@ -72,7 +62,7 @@ def main():
                             row["POS"],
                             ref,
                             alt,
-                            normalize_cell_name(sample) if args.historical_cell_names else sample,
+                            sample,
                             args.caller,
                             "1",
                             f"var_presence={args.present_value}",
