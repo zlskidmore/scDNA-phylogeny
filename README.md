@@ -18,10 +18,10 @@ Run from a separate shared directory for each donor. Select the full workflow wi
 
 ```bash
 nextflow run "$project/main.nf" -profile washu --entry FULL \
-    -params-file full.json -ansi-log false -with-trace -with-report
+    -params-file full.json -ansi-log false -with-trace -with-report > driver.log 2>&1
 ```
 
-To monitor progress, run `python3 "$project/bin/scdna-status"` in the launch directory from a second terminal. See the [restart guide](docs/recovery.md) before resuming a failed run.
+The terminal stays quiet while Nextflow writes to `driver.log`. To monitor progress, run `python3 "$project/bin/scdna-status"` in the launch directory from a second terminal. See the [restart guide](docs/recovery.md) before resuming a failed run.
 
 ## Documentation
 
@@ -32,6 +32,7 @@ To monitor progress, run `python3 "$project/bin/scdna-status"` in the launch dir
 | Monitor a run | [Read-only status command](docs/full.md#monitor-a-run) |
 | Resume a run or reuse saved calls | [Restart and recovery](docs/recovery.md) |
 | Run individual stages | [Germline and Conbase](docs/upstream.md) · [Single-cell calling, consensus and Sequoia](docs/downstream.md) |
+| Software versions | [Tools and analysis settings](https://github.com/zlskidmore/scDNA-phylogeny/wiki/Analysis-Methods#software-versions) |
 | Validation status | [Validation scope](docs/downstream.md#validation-boundary) |
 
 Keep donor data, samplesheets and run configurations outside version control.
