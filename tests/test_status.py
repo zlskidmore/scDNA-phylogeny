@@ -83,8 +83,15 @@ class StatusTest(unittest.TestCase):
             stream.write('aa/456\t20\tFULL:{} (x)\tCOMPLETED\n'.format(bulk))
         out = self.snapshot()
         self.assertEqual([line.split()[-1] for line in out.splitlines()
-                          if line.startswith('BAM_READCOUNT')], ['COMPLETE', 'SKIPPED', 'WAITING'])
+                          if line.startswith('BAM_READCOUNT')], ['COMPLETE', 'SKIPPED', 'WAITING', 'SKIPPED'])
         self.assertRegex(out, r'(?m)^SC_GATHER_GVCFS .*WAITING$')
+
+    def test_assignment_from_saved_bulk_presence(self):
+        self.register('RECONSTRUCT:SEQUOIA_TREE', 'RECONSTRUCT:VARIANT_ASSIGNMENT:HISTORICAL_MERGE',
+                      'RECONSTRUCT:VARIANT_ASSIGNMENT:ASSIGN_VARIANTS')
+        out = self.snapshot().split('[VARIANT ASSIGNMENT]')[1]
+        self.assertRegex(out, r'(?m)^BULK_CELL_PRESENCE .*SKIPPED$')
+        self.assertRegex(out, r'(?m)^ASSIGN_VARIANTS .*WAITING$')
 
     def test_registration_in_progress(self):
         self.register('PREPARE_CALLER:CONBASE_PREPARE')
