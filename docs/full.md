@@ -62,7 +62,7 @@ Set `"phylogeny_mode": "singlecell"` in JSON or pass `--phylogeny_mode singlecel
 | `singlecell` | Include | Include once | Omit |
 | `exclude_bulk` | Include | Omit | Omit |
 
-Matrix and tree filenames use the mode name.
+All modes restrict tree matrices to chromosomes 1–22, X and Y. Mitochondrial and alternate contigs remain eligible for OR consensus and variant assignment. Matrix and tree filenames use the mode name.
 
 `FULL` needs `bulk_sites` or `bulk_vcf` unless you select `singlecell` and disable variant assignment. The matched tumor and normal alignments are still required for HC filtering. Tree building and assignment share the same bulk-site recount when both need it. The OR consensus and the four sources used for assignment are unchanged. Changing the tree can change the resulting assignments.
 
