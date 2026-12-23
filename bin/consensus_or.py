@@ -4,7 +4,7 @@ import csv
 from collections import defaultdict
 
 
-def parse_call_tsv(path, caller_name):
+def parse_call_tsv(path, caller_name, expected=None):
     calls = set()
     with open(path, newline="") as stream:
         rows = csv.DictReader(stream, delimiter="\t")
@@ -15,6 +15,8 @@ def parse_call_tsv(path, caller_name):
         for row in rows:
             if None in row or any(not (row[k] or "").strip() for k in keys):
                 raise ValueError(f"{path}: malformed call at line {rows.line_num}")
+            if expected is not None and row["CELL"] not in expected:
+                raise ValueError(f"{caller_name}: cell {row['CELL']!r} is absent from the samplesheet")
             flag = (row["PASS"] or "").strip().lower()
             if flag in {"0", "false", "f", "fail", "failed"}:
                 continue
@@ -30,21 +32,29 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--scan2", nargs="*", default=[])
     ap.add_argument("--hc", nargs="*", default=[])
+    ap.add_argument("--samplesheet")
     ap.add_argument("--conbase", required=True)
     ap.add_argument("--out-consensus", required=True)
     ap.add_argument("--out-missed", required=True)
     ap.add_argument("--out-summary", required=True)
     args = ap.parse_args()
 
+    expected = None
+    if args.samplesheet:
+        with open(args.samplesheet, newline="") as stream:
+            expected = {row["cell_id"].strip() for row in csv.DictReader(stream)}
+        if not expected or "" in expected:
+            ap.error("Expected nonempty cell IDs in the samplesheet")
+
     scan2_calls = set()
     for p in args.scan2:
-        scan2_calls |= parse_call_tsv(p, "scan2")
+        scan2_calls |= parse_call_tsv(p, "scan2", expected)
 
     hc_calls = set()
     for p in args.hc:
-        hc_calls |= parse_call_tsv(p, "hc")
+        hc_calls |= parse_call_tsv(p, "hc", expected)
 
-    conbase_calls = parse_call_tsv(args.conbase, "conbase")
+    conbase_calls = parse_call_tsv(args.conbase, "conbase", expected)
 
     truth_calls = scan2_calls | hc_calls | conbase_calls
 

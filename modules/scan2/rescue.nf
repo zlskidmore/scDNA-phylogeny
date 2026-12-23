@@ -63,6 +63,6 @@ process SCAN2_NORMALIZE {
     """
     python3 -B "helpers/sam_counts_to_var_presence.py" . "${sites}" counts/*.counts -c 6 -a 3
     python3 -B "helpers/sam_var_presence_to_consensus_tsv.py" --var-presence var_presence.tsv \\
-        --out ${donor}.scan2.normalized.tsv ${params.historical_cell_names ? '--historical-cell-names' : ''} --caller scan2 --primary-only --snv-only
+        --out ${donor}.scan2.normalized.tsv --caller scan2 --primary-only --snv-only
     """
 }

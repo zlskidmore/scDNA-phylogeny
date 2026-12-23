@@ -6,6 +6,7 @@ process CONSENSUS_OR {
     path 'conbase.tsv'
     path 'hc.tsv'
     path 'scan2.tsv'
+    path(sheet, stageAs: 'cells.csv')
     path(helpers, stageAs: 'helpers/*')
 
     output:
@@ -13,7 +14,7 @@ process CONSENSUS_OR {
 
     script:
     """
-    python3 -B "helpers/consensus_or.py" --conbase conbase.tsv --hc hc.tsv --scan2 scan2.tsv \\
+    python3 -B "helpers/consensus_or.py" ${sheet ? '--samplesheet cells.csv' : ''} --conbase conbase.tsv --hc hc.tsv --scan2 scan2.tsv \\
         --out-consensus ${donor}.consensus_or.tsv --out-missed ${donor}.missed_by_caller.tsv \\
         --out-summary ${donor}.summary_metrics.tsv
     """

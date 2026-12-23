@@ -114,7 +114,7 @@ process HC_NORMALIZE {
     path '*.summary.tsv'
     script:
     """
-    python3 -B "helpers/hc_cohort_p21_filter_to_tsv.py" --vcf "${vcf}" ${sampleMap ? "--sample-map " + sampleMap.join(" ") : ""} ${params.historical_cell_names ? "--historical-donor " + donor : ""} \\
+    python3 -B "helpers/hc_cohort_p21_filter_to_tsv.py" --vcf "${vcf}" ${sampleMap ? "--sample-map " + sampleMap.join(" ") : ""} \\
         --called-in-min 2 --gq-min 30 --qd-min 6 --dp-min 6 --var-min 3 \\
         --out ./all.tsv --summary ./p21.summary.tsv
     python3 -B "helpers/filter_hc_historical_primary_chroms.py" --input all.tsv \\

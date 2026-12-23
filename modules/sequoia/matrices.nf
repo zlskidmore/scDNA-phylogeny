@@ -26,7 +26,7 @@ process BUILD_DEPTHS {
         counts="\${label}_counts"
         if [[ "\$label" == bulk ]]; then counts=bulk_evidence; fi
         python3 -B "helpers/build_sequoia_nr_nv_from_counts.py" \\
-            ${params.historical_cell_names ? '--historical-cell-names' : ''} --variants "\$label.tsv" --counts-dir "\$counts" \\
+            --variants "\$label.tsv" --counts-dir "\$counts" \\
             --raw-totaldepth "raw/\${label}_totaldepth.tsv" --raw-variantdepth "raw/\${label}_variantdepth.tsv" \\
             --sequoia-totaldepth "input/\${label}_totaldepth.tsv" --sequoia-variantdepth "input/\${label}_variantdepth.tsv"
     done

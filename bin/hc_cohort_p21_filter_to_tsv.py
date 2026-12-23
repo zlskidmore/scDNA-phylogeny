@@ -56,12 +56,6 @@ def is_hom_alt(gt):
     return normalize_gt(gt) in {'1/1', '1|1'}
 
 
-def clean_cell(sample_name, donor):
-    if donor and donor + "_sc_" in sample_name:
-        return donor + "_sc_" + sample_name.split(donor + "_sc_", 1)[1].split(".")[0]
-    return sample_name
-
-
 def main():
     ap = argparse.ArgumentParser(description='Apply historical P21/Ajay-style HC cohort VCF filters and emit long TSV.')
     ap.add_argument('--vcf', required=True)
@@ -74,7 +68,6 @@ def main():
     ap.add_argument('--var-min', type=int, default=3)
     ap.add_argument('--skip-multi-alt', action='store_true', default=True)
     ap.add_argument('--keep-hom-alt', action='store_true')
-    ap.add_argument('--historical-donor')
     ap.add_argument('--sample-map', nargs='+', default=[], help='sample_id:cell_id pairs')
     args = ap.parse_args()
 
@@ -155,7 +148,7 @@ def main():
 
                 called_in += 1
                 per_site_rows.append([
-                    chrom, pos, ref, alt, sample_name if mapping else clean_cell(sample_name, args.historical_donor), 'hc', 1, gt,
+                    chrom, pos, ref, alt, sample_name, 'hc', 1, gt,
                     ref_count, alt_count, dp, gq, qd, qual, filt
                 ])
 

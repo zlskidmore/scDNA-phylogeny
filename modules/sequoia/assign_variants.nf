@@ -15,6 +15,6 @@ process ASSIGN_VARIANTS {
 
     script:
     """
-    Rscript --vanilla assign_variants.R tree.nwk bulk.tsv presence variant_assignment ${params.historical_cell_names ? 'true' : 'false'}
+    Rscript --vanilla assign_variants.R tree.nwk bulk.tsv presence variant_assignment
     """
 }

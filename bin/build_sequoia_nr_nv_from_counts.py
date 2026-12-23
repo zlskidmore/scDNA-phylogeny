@@ -13,25 +13,10 @@ and the variant list is expected to have:
 
 import argparse
 import csv
-import re
 from pathlib import Path
 
 
 BASES = {"A", "C", "G", "T", "N"}
-
-
-def sample_name_from_counts(path, donor_id=None):
-    name = Path(path).name
-    if name.endswith(".counts"):
-        name = name[: -len(".counts")]
-    if donor_id:
-        match = re.search(rf"{re.escape(str(donor_id))}_sc_(\d+)", name)
-        if match:
-            return "sc_" + match.group(1)
-    match = re.search(r"_sc_(\d+)", name)
-    if match:
-        return "sc_" + match.group(1)
-    return name
 
 
 def read_variants(path):
@@ -107,8 +92,8 @@ def write_sequoia_matrix(path, samples, rows, value_key):
             )
 
 
-def build_rows(variants, count_paths, donor_id=None, historical=False):
-    samples = [sample_name_from_counts(path, donor_id) if historical else Path(path).stem for path in count_paths]
+def build_rows(variants, count_paths):
+    samples = [Path(path).stem for path in count_paths]
     if len(samples) != len(set(samples)):
         raise SystemExit(f"ERROR: duplicate sample names parsed from counts: {samples}")
 
@@ -139,8 +124,6 @@ def main():
     parser.add_argument("--raw-variantdepth", required=True)
     parser.add_argument("--sequoia-totaldepth", required=True)
     parser.add_argument("--sequoia-variantdepth", required=True)
-    parser.add_argument("--donor-id")
-    parser.add_argument('--historical-cell-names', action='store_true')
     args = parser.parse_args()
 
     variants = read_variants(args.variants)
@@ -148,7 +131,7 @@ def main():
     if not count_paths:
         raise SystemExit(f"ERROR: no .counts files found in {args.counts_dir}")
 
-    samples, rows = build_rows(variants, count_paths, args.donor_id, args.historical_cell_names)
+    samples, rows = build_rows(variants, count_paths)
     Path(args.raw_totaldepth).parent.mkdir(parents=True, exist_ok=True)
     Path(args.raw_variantdepth).parent.mkdir(parents=True, exist_ok=True)
     Path(args.sequoia_totaldepth).parent.mkdir(parents=True, exist_ok=True)
