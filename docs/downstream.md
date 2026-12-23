@@ -96,7 +96,7 @@ Use the clean 19-column MT9 TSV and an indexed normal BAM, or replace `--normal_
 
 The two BRC mapping-quality fields matched all 5,148 archived rows. A synthetic BAM exercised the full annotation entry. Historical pileup fields still need a replay from the original BAM.
 
-**HC4K is a separate selection.** `HC4K` accepts a normal-annotated MT9 table as `hc_annotated` and a `donor_id`. It applies N.cov > 14 and N.VAF < 0.1. Where alt_count is nonzero the absolute BRC mapping-quality difference must be < 5 and alt_ppairs > 0.9. This reproduced 4,469 sites from 5,148 annotated candidates. FULL can generate this input or accept a checkpoint. Never substitute the entire P21 result.
+**HC4K is a separate selection.** `HC4K` accepts a normal-annotated MT9 table as `hc_annotated` and a `donor_id`. It applies N.cov > 14 and N.VAF < 0.1. Where alt_count is nonzero the absolute BRC mapping-quality difference must be < 5 and alt_ppairs > 0.9. This reproduced 4,469 sites from 5,148 annotated candidates. `FULL` always generates the annotation and selects HC4K sites. Never substitute the entire P21 result.
 
 ## SCAN2
 
@@ -136,8 +136,7 @@ After full VCF comparison, run `SCAN2_MASTER` with `--scan2_gatk nextflow` to va
 
 1. `RECOUNT` takes `donor_id`, `samplesheet`, `fasta` with .fai and one or more of `conbase_sites`, `hc4k_sites`, `scan2_sites`. Each is a tab-separated CHROM, POS, REF, ALT table with a header and one-based positions. Use the historical Conbase-het, HC4K and rescued SCAN2 lists for replication. Each site list is converted into zero-based BED intervals for bam-readcount and one-based positions for the count tables. Two recount jobs may run concurrently. Outputs are under `counts/{conbase,hc4k,scan2}`.
 2. `MATRICES` requires `donor_id`, all three site tables, the corresponding directories `conbase_counts`, `hc4k_counts`, `scan2_counts`, and `bulk_nr` and `bulk_nv` with CHROM, POS, REF, ALT columns for bulk exclusion. Each count directory should contain exactly one .counts per cell with columns CHROM, POS, cov, A, C, T, G, N. Use the same cells in every directory. With `historical_cell_names` enabled, historical filenames containing _sc_ followed by digits are reduced to sc_<number> for Sequoia. Missing coverage has NR=0 and NV=0. Reference support has positive NR and NV=0.
-3. Optional `bulk_presence` adds the separate historical wide matrix. This uses coverage ≥ 1 and alternate depth ≥ 1, with -1 for missing coverage. The SOP comparison had 24,542 rows and 54,997 distinct present calls. A later archived job used different SCAN2 sites and 6/3 cutoffs, producing a different file at the same reference path.
-4. `SEQUOIA` accepts the same inputs as `MATRICES` or a precomputed pair of depth matrices as shown below.
+3. `SEQUOIA` accepts the same inputs as `MATRICES` or a precomputed pair of depth matrices as shown below.
 
 ## Run Sequoia from depth matrices
 
@@ -172,10 +171,10 @@ nextflow run "$project/main.nf" -profile washu --entry VARIANT_ASSIGNMENT \
     --hc4k_sites hc4k.tsv --hc4k_counts counts/hc4k \
     --conbase_sites conbase.tsv --conbase_counts counts/conbase \
     --scan2_sites scan2.tsv --scan2_counts counts/scan2 \
-    --bulk_presence bulk/var_presence.tsv --outdir replay
+    --samplesheet cells.csv --fasta ref.fa --bulk_sites bulk.tsv --outdir replay
 ```
 
-Each sites TSV has `CHROM POS REF ALT` columns separated by tabs. The optional `bulk_presence` checkpoint contains those columns plus one column per cell. A matrix with bulk tumors as columns cannot substitute for cell evidence. Without this checkpoint, provide `--samplesheet`, `--fasta` with adjacent `.fai`, and either `--bulk_sites` or `--bulk_vcf`. Only the bulk sites are recounted. A sites list takes priority over extracting PASS biallelic SNVs from the VCF.
+Each sites TSV has `CHROM POS REF ALT` columns separated by tabs. Provide a samplesheet with indexed single-cell BAMs, a reference FASTA with an adjacent `.fai`, and either `--bulk_sites` or `--bulk_vcf`. Only the bulk sites are recounted. A sites list takes priority over extracting PASS biallelic SNVs from the VCF.
 
 A covered cell with at least one alternate read is present (1). Covered cells without alternate reads are absent (0). Missing coverage (-1) disqualifies that row. A row matches a branch only when the present cells are exactly its descendant tips, with all other cells absent. This includes individual tips and the common branch of all sampled cells.
 

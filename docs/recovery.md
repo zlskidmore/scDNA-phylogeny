@@ -2,7 +2,7 @@
 
 ## Start a fresh comparison
 
-Use a separate launch directory per donor with fresh work and output directories. Keep older results for comparison. Omit `-resume`, `gvcf_dir` and `scan2_objects` when testing both raw callers. To exercise MT9 generation also omit `hc_annotated` and `hc4k_sites` and supply the tumor alignment, blacklist and four thresholds. Use the historical `bulk_sites` checkpoint when comparing against an archived intersection.
+Use a separate launch directory per donor with fresh work and output directories. Keep older results for comparison. Omit `-resume`, `gvcf_dir` and `scan2_objects` when testing both raw callers. `FULL` requires the tumor alignment, MT9 blacklist and four thresholds even when resuming from saved GVCFs or SCAN2 objects. Use the historical `bulk_sites` checkpoint when comparing against an archived intersection.
 
 ## Failure policy
 

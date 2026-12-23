@@ -6,15 +6,29 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
 
-# Reordered bulk columns, one shared variant, one missing observation and
-# one non-clade pattern. Only the A+B variant and the C tip should match.
+# Substitute only the external read counter in a temporary workflow copy.
+cp -R "$repo"/{main.nf,nextflow.config,conf,modules,subworkflows,bin} .
+sed -i.bak 's|/bin/bam-readcount|mock-readcount|' modules/consensus/recount.nf
+cat > bin/mock-readcount <<'EOF'
+#!/bin/bash
+alt=1
+if [[ ${!#} == C.bam ]]; then alt=0; fi
+printf 'chr1\t1\tA\t1\tN\tG:%s\n' "$alt"
+EOF
+chmod +x bin/mock-readcount
+touch ref.fa ref.fa.fai
+echo 'donor_id,cell_id,cell_type,bam' > cells.csv
+printf 'CHROM\tPOS\tREF\tALT\nchr1\t1\tA\tG\n' > bulk.tsv
+
+# Only the shared A+B variant and the C tip should match.
 echo '((A,B)96:0.1,C,Ancestral);' > tree.nwk
-printf 'B\tC\tA\tCHROM\tPOS\tREF\tALT\n1\t0\t1\tchr1\t1\tA\tG\n' > bulk.tsv
 printf 'CHROM\tPOS\tREF\tALT\n' > empty.tsv
 cp empty.tsv hc.tsv
 mkdir hc empty
 for cell in A B C; do
     printf 'CHROM\tPOS\tcov\tA\tC\tG\tT\tN\n' > "empty/$cell.counts"
+    touch "$cell.bam" "$cell.bam.bai"
+    echo "demo,$cell,HSC,$PWD/$cell.bam" >> cells.csv
     cp "empty/$cell.counts" "hc/$cell.counts"
 done
 for pattern in 110 001 101 1-0; do
@@ -28,8 +42,8 @@ for pattern in 110 001 101 1-0; do
     done
 done
 
-nextflow run "$repo/main.nf" --entry VARIANT_ASSIGNMENT -ansi-log false \
-    --donor_id demo --tree tree.nwk --bulk_presence bulk.tsv \
+nextflow run main.nf --entry VARIANT_ASSIGNMENT -ansi-log false \
+    --donor_id demo --tree tree.nwk --samplesheet cells.csv --fasta ref.fa --bulk_sites bulk.tsv \
     --hc4k_sites hc.tsv --hc4k_counts hc --conbase_sites empty.tsv --conbase_counts empty \
     --scan2_sites empty.tsv --scan2_counts empty
 cd results/sequoia/variant_assignment

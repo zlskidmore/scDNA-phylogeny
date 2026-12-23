@@ -244,20 +244,15 @@ workflow ASSIGN_FROM_COUNTS {
     cb = callerCounts('conbase')
     hc = callerCounts('hc4k')
     sc = callerCounts('scan2')
-    if (params.bulk_presence) {
-        matrix = requiredFile('bulk_presence')
+    READ_SAMPLESHEET(requiredFile('samplesheet'), donor)
+    if (params.bulk_sites) {
+        sites = channel.value(requiredFile('bulk_sites'))
     } else {
-        READ_SAMPLESHEET(requiredFile('samplesheet'), donor)
-        if (params.bulk_sites) {
-            sites = channel.value(requiredFile('bulk_sites'))
-        } else {
-            EXTRACT_BULK_SITES(donor, requiredFile('bulk_vcf'))
-            sites = EXTRACT_BULK_SITES.out.sites
-        }
-        RECOUNT_BULK_SITES(donor, sites, READ_SAMPLESHEET.out.cells, recountReference())
-        matrix = RECOUNT_BULK_SITES.out.matrix
+        EXTRACT_BULK_SITES(donor, requiredFile('bulk_vcf'))
+        sites = EXTRACT_BULK_SITES.out.sites
     }
-    VARIANT_ASSIGNMENT(donor, tree, cb, hc, sc, matrix)
+    RECOUNT_BULK_SITES(donor, sites, READ_SAMPLESHEET.out.cells, recountReference())
+    VARIANT_ASSIGNMENT(donor, tree, cb, hc, sc, RECOUNT_BULK_SITES.out.matrix)
 }
 
 workflow RECOUNT {
@@ -303,6 +298,9 @@ workflow CHECKPOINTS {
 
 // One donor per run. The SCAN2 scheduler is only started for an explicit raw request.
 workflow FULL {
+    if (params.hc_annotated || params.hc4k_sites) {
+        error 'FULL generates HC4K sites. Remove --hc_annotated and --hc4k_sites or use a standalone entry point.'
+    }
     donor = donorId()
     if (params.chromosomes) error 'FULL always calls the complete primary chromosome set'
     ref = referenceFiles()

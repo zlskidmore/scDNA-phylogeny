@@ -1,6 +1,6 @@
 # One-donor analysis on WashU
 
-The `FULL` entry point starts from indexed single-cell BAMs and an indexed normal BAM or CRAM. Supply a filtered somatic VCF or bulk exclusion sites and either generate HC4K sites or supply a checkpoint. For historical comparisons, you can supply archived annotations or regenerate MT9 with explicit thresholds. Four historical HC4K sites were absent from the rerun primary P21 table. Substituting the P21 calls would change the tree input.
+The `FULL` entry point starts from indexed single-cell BAMs and matched normal and tumor BAMs or CRAMs. Supply a filtered somatic VCF or bulk exclusion sites. Every run generates HC4K sites using the MT9 blacklist and four thresholds.
 
 ## Required inputs
 
@@ -20,7 +20,6 @@ Copy the synthetic [JSON](full.example.json) and [samplesheet](samplesheet.examp
 | hc_mt9_max_tumor_vaf, hc_mt9_max_normal_vaf | Maximum bulk allele fractions for MT9. |
 | scan2_resources | For raw SCAN2 only. Directory containing the uncompressed SCAN2 dbSNP VCF and index, Eagle resources and 6 Mb BED described in [downstream.md](downstream.md) |
 | scan2_gatk | Optional. Keep `native` for the historical workflow. See [experimental Nextflow scatter and gather](downstream.md#optional-nextflow-gatk-scatter-and-gather). |
-| hc_annotated or hc4k_sites | Optional when generating MT9. Supply an annotated MT9 TSV or a verified four-column site table to replay HC4K. |
 | bulk_vcf | Matched hard-filtered somatic VCF or VCF.gz. Required unless bulk_sites is supplied. |
 | bulk_sites | Optional checkpoint TSV with CHROM, POS, REF, ALT columns. Takes precedence over bulk_vcf. |
 
@@ -61,9 +60,9 @@ FULL excludes the same sites from both Sequoia depth matrices. The OR consensus 
 
 For a fresh run, the tumor alignment and prepared normal feed [bulk read counting](downstream.md#bulk-tumor-and-normal-counts) at single-cell HC candidate sites. The [master table](downstream.md#hc-master-table), [MT9 filtering](downstream.md#hc-mt9) and [normal annotation](downstream.md#hc-normal-annotation) produce the input for HC4K selection.
 
-For replay, `hc_annotated` takes priority over `hc4k_sites`, then generated annotations. With a checkpoint, omit the tumor alignment and all five MT9 settings to skip master-table generation. Supplying a tumor alignment still builds the master table. Supply either all five MT9 settings or none. Bulk exclusion is independent.
+Remove `hc_annotated` and `hc4k_sites` from older `FULL` parameter files. To reuse saved inputs, run `HC4K` with `hc_annotated` or use `hc4k_sites` in `RECOUNT`, `MATRICES`, `SEQUOIA` or `VARIANT_ASSIGNMENT`. Bulk exclusion is independent.
 
-The samplesheet maps alignment `sample_id` to the downstream `cell_id`. For historical cohort prefixes, enable `historical_cell_names` and use the short donor_sc_number as cell_id with the full alignment ID in sample_id. Leave historical naming off to preserve exact cell IDs in SCAN2 normalization and the Sequoia matrices. By default, `FULL` recounts bulk sites in each single cell for [variant assignment](downstream.md#variant-assignment). Supply `bulk_presence` to reuse a wide matrix of those same sites across the single cells. Set `"variant_assignment": false` to skip assignment and the extra recount. A supplied `bulk_presence` still requests the historical merge in that mode. To restart from saved SCAN2 cell objects instead of submitting a new master, set `scan2_objects` to the call_mutations directory containing one subdirectory per sample_id. That path requires no job limit or SCAN2 reference bundle.
+The samplesheet maps alignment `sample_id` to the downstream `cell_id`. For historical cohort prefixes, enable `historical_cell_names` and use the short donor_sc_number as cell_id with the full alignment ID in sample_id. Leave historical naming off to preserve exact cell IDs in SCAN2 normalization and the Sequoia matrices. By default, `FULL` recounts bulk sites in each single cell for [variant assignment](downstream.md#variant-assignment). Set `"variant_assignment": false` in the JSON to skip assignment and the extra recount. To restart from saved SCAN2 cell objects instead of submitting a new master, set `scan2_objects` to the call_mutations directory containing one subdirectory per sample_id. That path requires no job limit or SCAN2 reference bundle.
 
 For saved single-cell calls, set `gvcf_dir` to the directory of indexed GVCFs named by cell ID. This skips single-cell HaplotypeCaller and still runs joint genotyping. See [restart and recovery](recovery.md) for both caller checkpoints and fresh-run instructions.
 
@@ -167,7 +166,7 @@ products when generated, using the existing filenames.
 
 Use `--publish_intermediates` or set `"publish_intermediates": true` in the JSON
 to restore the previous output set, including converted BAMs, per-cell GVCFs,
-per-cell counts and any requested historical presence matrices. Other entry
+per-cell counts and the presence matrices generated during assignment. Other entry
 points retain their usual outputs. This option only controls copies to the
 output directory. Keep `work/` and `.nextflow/` for resume. Switching the flag
 off does not delete files published earlier.
