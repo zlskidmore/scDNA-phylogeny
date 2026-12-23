@@ -82,7 +82,7 @@ def main():
     for suffix in ["totaldepth", "variantdepth"]:
         header, rows = merge_label_matrices(work_dir, args.labels, suffix)
         selected = [row for row in rows if row[0] not in excluded]
-        write_sequoia_matrix(work_dir / "input" / f"{args.mode}_{suffix}.tsv", header, selected)
+        write_sequoia_matrix(work_dir / "raw" / f"{args.mode}_{suffix}.tsv", header, selected)
         print(f"{suffix}: {args.mode} rows={len(selected)}, excluded={len(rows) - len(selected)}")
 
 

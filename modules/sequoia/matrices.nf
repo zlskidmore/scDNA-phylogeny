@@ -32,6 +32,6 @@ process BUILD_DEPTHS {
     done
     python3 -B "helpers/merge_and_exclude_sequoia_inputs.py" --work-dir . \\
         --mode ${prefix} --labels ${labels} ${options}
-    python3 -B "helpers/check_depths.py" input/${prefix}_{totaldepth,variantdepth}.tsv > dimensions.txt
+    python3 -B "helpers/check_depths.py" raw/${prefix}_{totaldepth,variantdepth}.tsv --output-dir input > dimensions.txt
     """
 }
