@@ -90,7 +90,7 @@ nextflow run "$project/main.nf" -profile washu --entry HC_NORMAL_ANNOTATION \
 
 Use the clean 19-column MT9 TSV and an indexed normal BAM, or replace `--normal_bam` with `--cram` for an indexed CRAM. The workflow recounts one-based MT9 sites with bam-readcount -w1 and reads allele mapping qualities from the raw BRC. A pysam pileup supplies coverage, counts, mean mapping qualities and proper-pair fractions. Missing allele statistics stay blank. The output is `haplotypecaller/master_table/<donor>.hc_mt9.clean_with_normal_stats.tsv`.
 
-**HC4K is a separate selection.** `HC4K` accepts a normal-annotated MT9 table as `hc_annotated` and a `donor_id`. It applies N.cov > 14 and N.VAF < 0.1. Where alt_count is nonzero the absolute BRC mapping-quality difference must be < 5 and alt_ppairs > 0.9. `FULL` always generates the annotation and selects HC4K sites.
+**HC4K is a separate selection.** `HC4K` accepts a normal-annotated MT9 table as `hc_annotated` and a `donor_id`. It applies N.cov > 14 and N.VAF < 0.1. If pysam finds alternate reads in the matched normal (`alt_count` > 0), require an absolute bam-readcount mapping-quality difference < 5 and `alt_ppairs` > 0.9. `FULL` always generates the annotation and selects HC4K sites.
 
 ## SCAN2
 
@@ -149,7 +149,7 @@ Both profiles use the digest pinned in `nextflow.config` for [zlskidmore/sequoia
 
 ## Validation boundary
 
-Synthetic tests check workflow behavior. End-to-end biological validation of the current workflow is pending. See [validation checks](full.md#dependencies-and-validation).
+Synthetic tests check workflow behavior. Biological validation of a fresh end-to-end run and comparison of scattered versus whole-genome HaplotypeCaller results are pending. See [validation checks](full.md#dependencies-and-validation).
 
 ## Variant assignment
 

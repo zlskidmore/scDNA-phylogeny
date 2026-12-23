@@ -34,16 +34,18 @@ If a recount fails, check
 `.nextflow.log` for the first failed task and correct any missing or duplicate
 labels or cell IDs before resuming.
 
+If you see `scan2: cell 'X' is absent from the samplesheet`, the workflow stopped before writing combined calls. Check that each caller’s `CELL` values match the samplesheet’s `cell_id` exactly, including prefixes. Verify the `sample_id` mapping and regenerate mislabeled inputs.
+
 ## Resume a failed run
 
-1. Identify the run with `nextflow log` from the original launch directory. Check its trace, driver log and failing task's `.command.err`.
+1. Identify the run with `nextflow log` from the original launch directory. Check `driver.log` for console output, `.nextflow.log` for the first failure and the task’s `.command.err` for tool errors.
 2. Check `bjobs -w` and `bjobs -l JOB_ID` for this run. Native SCAN2 launches its own jobs. Confirm the driver, master and children have stopped before starting another driver against the same work directory. A child can outlive its master. Match the working directory and job IDs before stopping anything.
 3. Restore the original environment, profile and inputs. Preserve `.nextflow/` and the work directory, including `work/.helpers`. Use the original work directory option if it was customized. Supply the previous run name explicitly.
 
 ```bash
 nextflow run "$project/main.nf" --entry FULL -profile washu \
     -params-file "$run_config" -resume "$run_name" \
-    -ansi-log false -with-trace -with-report
+    -ansi-log false -with-trace -with-report > "resume-$(date +%Y%m%d-%H%M%S).log" 2>&1
 ```
 
 On resume, newly computed and cached tasks both replace matching files in the

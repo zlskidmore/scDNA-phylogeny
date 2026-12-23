@@ -119,14 +119,16 @@ fi
 export LSF_DOCKER_NETWORK=host LSF_DOCKER_IPC=host
 
 nextflow run "$project/main.nf" --entry FULL -profile washu \
-    -params-file "$run_config" -ansi-log false -with-trace -with-report
+    -params-file "$run_config" -ansi-log false -with-trace -with-report > driver.log 2>&1
 ```
 
-To preview the workflow without submitting tasks, append `-preview`. A preview does not test the containers or execute the analysis.
+To preview the workflow without submitting tasks, add `-preview` before the output redirection. A preview does not test the containers or execute the analysis.
 
 Keep the driver alive until the workflow ends. When recovering, check that no previous master or child jobs are using the same paths before using `-resume`. Use fresh trace and report filenames on each restart.
 
 ## Monitor a run
+
+The driver runs in the foreground. A quiet terminal is expected. In a second terminal, follow console output with `tail -f driver.log`. Nextflow writes detailed events to a separate hidden file, `.nextflow.log`, which `scdna-status` reads.
 
 From the launch directory, run the following with `project` set to the checkout path.
 
