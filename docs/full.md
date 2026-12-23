@@ -26,6 +26,8 @@ Copy the synthetic [JSON](full.example.json) and [samplesheet](samplesheet.examp
 
 ### WashU scheduling
 
+The WashU profile sets `LSF_DOCKER_PRESERVE_ENVIRONMENT=false` through LSF's `-env` option so each image supplies its own Python and Java paths. SCAN2 tasks and their Snakemake children retain the submission environment for nested LSF jobs. Keep the volume mounts and networking settings in the launch instructions below.
+
 These optional positive integers apply per workflow run. Existing values in
 `full.json` override the defaults. For new runs, remove an old override to use the new default. When resuming an earlier workflow revision, read [recovery](recovery.md) first.
 
