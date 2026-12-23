@@ -135,7 +135,7 @@ After full VCF comparison, run `SCAN2_MASTER` with `--scan2_gatk nextflow` to va
 ## Recount, depth matrices and Sequoia
 
 1. `RECOUNT` takes `donor_id`, `samplesheet`, `fasta` with .fai and one or more of `conbase_sites`, `hc4k_sites`, `scan2_sites`. Each is a tab-separated CHROM, POS, REF, ALT table with a header and one-based positions. Use the historical Conbase-het, HC4K and rescued SCAN2 lists for replication. Each site list is converted into zero-based BED intervals for bam-readcount and one-based positions for the count tables. Two recount jobs may run concurrently. Outputs are under `counts/{conbase,hc4k,scan2}`.
-2. `MATRICES` requires `donor_id`, all three site tables, the corresponding directories `conbase_counts`, `hc4k_counts`, `scan2_counts`, and bulk inputs. By default, supply `bulk_nr` and `bulk_nv` with CHROM, POS, REF, ALT columns for exclusion. For `--exclude_bulk false`, supply `--bulk_sites` and `--bulk_counts` instead. The latter is the directory of single-cell counts at bulk sites (`counts/bulk/`), distinct from the tumor and normal counts at HC sites. Each count directory should contain exactly one .counts per cell with columns CHROM, POS, cov, A, C, T, G, N. Use the same cells in every directory. With `historical_cell_names` enabled, historical filenames containing _sc_ followed by digits are reduced to sc_<number> for Sequoia. Missing coverage has NR=0 and NV=0. Reference support has positive NR and NV=0.
+2. `MATRICES` requires `donor_id`, all three site tables, the corresponding directories `conbase_counts`, `hc4k_counts`, `scan2_counts`, and any inputs needed for the [phylogeny mode](full.md#bulk-sites-and-tree-reconstruction). For `allcallers` (default), provide `--bulk_sites` and `--bulk_counts` (the single-cell counts in `counts/bulk/`). For `singlecell`, no bulk inputs are needed. For `exclude_bulk`, supply `bulk_nr` and `bulk_nv` with CHROM, POS, REF, ALT columns for exclusion. Each count directory should contain exactly one .counts per cell with columns CHROM, POS, cov, A, C, T, G, N. Use the same cells in every directory. With `historical_cell_names` enabled, historical filenames containing _sc_ followed by digits are reduced to sc_<number> for Sequoia. Missing coverage has NR=0 and NV=0. Reference support has positive NR and NV=0.
 3. `SEQUOIA` accepts the same inputs as `MATRICES` or a precomputed pair of depth matrices as shown below.
 
 ## Run Sequoia from depth matrices
@@ -145,11 +145,11 @@ For local Docker, set `project` to the checkout directory and use Nextflow and a
 ```bash
 nextflow run "$project/main.nf" --entry SEQUOIA -profile sequoia_docker \
     --donor_id example \
-    --nr /path/to/3callersnobulk_totaldepth.tsv \
-    --nv /path/to/3callersnobulk_variantdepth.tsv
+    --nr /path/to/allcallers_totaldepth.tsv \
+    --nv /path/to/allcallers_variantdepth.tsv
 ```
 
-With precomputed `--nr` and `--nv`, the matrices are used as supplied. Set `--exclude_bulk` to match how they were built for correct output naming. Use matching tab-separated matrices with a header of cell IDs and rows beginning with a site ID such as `1_12345_A_G`. The site column has no header. Sequoia infers sex from mean depth, so the matrices need autosomal sites and sites on X or Y. Find filtered matrices, branch assignments, the MPBoot tree and PDFs under `results/sequoia/phylogeny/`.
+With precomputed `--nr` and `--nv`, the matrices are used as supplied. Set `--phylogeny_mode` to match how they were built for correct output naming. Use matching tab-separated matrices with a header of cell IDs and rows beginning with a site ID such as `1_12345_A_G`. The site column has no header. Sequoia infers sex from mean depth, so the matrices need autosomal sites and sites on X or Y. Find filtered matrices, branch assignments, the MPBoot tree and PDFs under `results/sequoia/phylogeny/`.
 
 Both profiles use the digest pinned in `nextflow.config` for [zlskidmore/sequoia:29a62df](https://github.com/zlskidmore/bio-containers/tree/main/sequoia). The image supplies R 4.5.3, the upstream script, treemut and MPBoot. The workflow sets `--min_cov=5`, `--germline_cutoff=1` and `--min_clonal_mut=20` to preserve the lab settings. The upstream default for the last option is 35. Remove the old `phylogeny_script`, `mpboot` and `r_libs` keys from private parameter files. No R module, local R library or THPC mount is needed for this step.
 
@@ -161,7 +161,7 @@ The historical 14-cell replay with the earlier WashU R environment reproduced th
 
 ## Variant assignment
 
-`FULL` runs this step by default. Regardless of `exclude_bulk`, assignment evaluates bulk sites alongside HC4K, Conbase-het and rescued SCAN2 sites. Every source uses evidence from **single-cell reads**. Sequoia's own statistical branch assignments remain in `phylogeny/`.
+`FULL` runs this step by default. Regardless of `phylogeny_mode`, assignment evaluates bulk sites alongside HC4K, Conbase-het and rescued SCAN2 sites. Every source uses evidence from **single-cell reads**. Sequoia's own statistical branch assignments remain in `phylogeny/`.
 
 Use the following synthetic example to rerun only assignment from an existing MPBoot Newick tree and three directories of `<cell_id>.counts` files. The tree needs a single `Ancestral` or `MRCA` outgroup and the same cells as the matrices. Use the original `historical_cell_names` setting. Preserve the counts in `work/` or use `--publish_intermediates true` on the original run.
 

@@ -18,7 +18,7 @@ EOF
 chmod +x bin/mock-readcount
 touch ref.fa ref.fa.fai
 echo 'donor_id,cell_id,cell_type,bam' > cells.csv
-printf 'CHROM\tPOS\tREF\tALT\nchr1\t1\tA\tG\n' > bulk.tsv
+printf 'CHROM\tPOS\tREF\tALT\nchr1\t1\tA\tG\nchr1\t5\tA\tG\n' > bulk.tsv
 
 # Only the shared A+B variant and the C tip should match.
 echo '((A,B)96:0.1,C,Ancestral);' > tree.nwk
@@ -52,18 +52,22 @@ grep -q $'\tC\t0\t1\t0\t0\t1\t1$' clade_and_tips_counts.all_dedup.tsv
 test "$(wc -l < merged.uniq.refalt.list)" -eq 3
 test "$(wc -l < variants_by_source.tsv)" -eq 4
 
-# The shared site is excluded by default and included only once with bulk.
+# Position 1 is shared, position 5 is bulk-only and positions 2-4 are single-cell only.
 cd "$tmp"
 matrices() {
     nextflow run main.nf --entry MATRICES -ansi-log false --donor_id demo \
         --hc4k_sites hc.tsv --hc4k_counts hc --conbase_sites empty.tsv --conbase_counts empty \
         --scan2_sites empty.tsv --scan2_counts empty "$@"
 }
-matrices --bulk_nr bulk.tsv --bulk_nv bulk.tsv --outdir excluded
-matrices --exclude_bulk false --bulk_sites bulk.tsv --bulk_counts results/counts/bulk --outdir included
+matrices --bulk_sites bulk.tsv --bulk_counts results/counts/bulk --outdir included
+matrices --phylogeny_mode singlecell --outdir cells
+matrices --phylogeny_mode exclude_bulk --bulk_nr bulk.tsv --bulk_nv bulk.tsv --outdir excluded
 for suffix in totaldepth variantdepth; do
-    excluded="excluded/sequoia/input/3callersnobulk_${suffix}.tsv"
+    excluded="excluded/sequoia/input/exclude_bulk_${suffix}.tsv"
+    single="cells/sequoia/input/singlecell_${suffix}.tsv"
     included="included/sequoia/input/allcallers_${suffix}.tsv"
     test "$(grep -c '^1_1_A_G' "$included")" -eq 1
-    grep -v '^1_1_A_G' "$included" | diff "$excluded" -
+    test "$(grep -c '^1_5_A_G' "$included")" -eq 1
+    grep -v '^1_5_A_G' "$included" | diff "$single" -
+    grep -v '^1_1_A_G' "$single" | diff "$excluded" -
 done

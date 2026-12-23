@@ -1,8 +1,8 @@
-def excludeBulk() {
-    // CLI values may be strings even when the JSON equivalent is a boolean.
-    def value = params.exclude_bulk.toString()
-    if (!(value in ['true', 'false'])) error 'Expected true or false for --exclude_bulk'
-    return value.toBoolean()
+def phylogenyMode() {
+    if (!(params.phylogeny_mode in ['allcallers', 'singlecell', 'exclude_bulk'])) {
+        error 'Choose --phylogeny_mode allcallers, singlecell or exclude_bulk'
+    }
+    return params.phylogeny_mode
 }
 
 def primaryChromosomes() {

@@ -12,8 +12,7 @@ process SEQUOIA_TREE {
     path 'phylogeny', emit: tree
 
     script:
-    mode = params.exclude_bulk.toString().toBoolean() ? '3callers_nobulk' : 'allcallers'
-    prefix = "${donor}_fresh_${mode}"
+    prefix = "${donor}_fresh_${params.phylogeny_mode}"
     """
     export OPENBLAS_NUM_THREADS=1
     python3 check_depths.py "${nr}" "${nv}" --sequoia

@@ -4,7 +4,7 @@
   "normal_bam": "/shared/example/data/normal.bam",
   "normal_sample": "example_normal",
   "tumor_cram": "/shared/example/data/tumor.cram",
-  "exclude_bulk": true,
+  "phylogeny_mode": "allcallers",
   "bulk_vcf": "/shared/example/data/somatic.hard-filtered.vcf.gz",
   "fasta": "/shared/example/ref/hg38.fa",
   "dbsnp": "/shared/example/ref/common.vcf.gz",
