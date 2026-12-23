@@ -1,3 +1,10 @@
+def excludeBulk() {
+    // CLI values may be strings even when the JSON equivalent is a boolean.
+    def value = params.exclude_bulk.toString()
+    if (!(value in ['true', 'false'])) error 'Expected true or false for --exclude_bulk'
+    return value.toBoolean()
+}
+
 def primaryChromosomes() {
     (1..22).collect { number -> 'chr' + number } + ['chrX', 'chrY']
 }

@@ -51,3 +51,19 @@ grep -q $'\tA,B\t1\t1\t0\t0\t2\t1$' clade_and_tips_counts.all_dedup.tsv
 grep -q $'\tC\t0\t1\t0\t0\t1\t1$' clade_and_tips_counts.all_dedup.tsv
 test "$(wc -l < merged.uniq.refalt.list)" -eq 3
 test "$(wc -l < variants_by_source.tsv)" -eq 4
+
+# The shared site is excluded by default and included only once with bulk.
+cd "$tmp"
+matrices() {
+    nextflow run main.nf --entry MATRICES -ansi-log false --donor_id demo \
+        --hc4k_sites hc.tsv --hc4k_counts hc --conbase_sites empty.tsv --conbase_counts empty \
+        --scan2_sites empty.tsv --scan2_counts empty "$@"
+}
+matrices --bulk_nr bulk.tsv --bulk_nv bulk.tsv --outdir excluded
+matrices --exclude_bulk false --bulk_sites bulk.tsv --bulk_counts results/counts/bulk --outdir included
+for suffix in totaldepth variantdepth; do
+    excluded="excluded/sequoia/input/3callersnobulk_${suffix}.tsv"
+    included="included/sequoia/input/allcallers_${suffix}.tsv"
+    test "$(grep -c '^1_1_A_G' "$included")" -eq 1
+    grep -v '^1_1_A_G' "$included" | diff "$excluded" -
+done

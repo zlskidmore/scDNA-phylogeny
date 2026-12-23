@@ -7,7 +7,7 @@ A Nextflow DSL2 workflow for reconstructing a donor’s cell lineage tree from s
 ## Results
 
 - **Variant calls** — The OR consensus lists each variant and cell reported by Conbase, GATK HaplotypeCaller or SCAN2, with the callers that support it. See `results/consensus/`.
-- **Phylogeny** — Sequoia and MPBoot use single-cell read depths after bulk variant exclusion to infer the tree and assign mutations to branches. See `results/sequoia/phylogeny/`.
+- **Phylogeny** — Sequoia and MPBoot use single-cell read depths to infer the tree and assign mutations to branches. Bulk sites are excluded by default. Set `--exclude_bulk false` to include them. See `results/sequoia/phylogeny/`.
 - **Variant assignment** — After building the tree, `FULL` matches bulk and single-cell candidates to clades and tips using the single-cell reads. See [assignment outputs and replay](docs/downstream.md#variant-assignment).
 
 ## Quick start

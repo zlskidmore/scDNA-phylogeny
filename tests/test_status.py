@@ -89,7 +89,7 @@ class StatusTest(unittest.TestCase):
         self.assertRegex(out, r'(?m)^SC_GATHER_GVCFS .*WAITING$')
 
     def test_assignment_recounts_bulk_sites(self):
-        self.register('RECONSTRUCT:SEQUOIA_TREE', 'RECONSTRUCT:RECOUNT_BULK_SITES:BULK_CELL_PRESENCE',
+        self.register('RECONSTRUCT:SEQUOIA_TREE', 'RECONSTRUCT:VARIANT_ASSIGNMENT:BULK_CELL_PRESENCE',
                       'RECONSTRUCT:VARIANT_ASSIGNMENT:HISTORICAL_MERGE',
                       'RECONSTRUCT:VARIANT_ASSIGNMENT:ASSIGN_VARIANTS')
         out = self.snapshot().split('[VARIANT ASSIGNMENT]')[1]

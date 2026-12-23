@@ -251,8 +251,8 @@ workflow ASSIGN_FROM_COUNTS {
         EXTRACT_BULK_SITES(donor, requiredFile('bulk_vcf'))
         sites = EXTRACT_BULK_SITES.out.sites
     }
-    RECOUNT_BULK_SITES(donor, sites, READ_SAMPLESHEET.out.cells, recountReference())
-    VARIANT_ASSIGNMENT(donor, tree, cb, hc, sc, RECOUNT_BULK_SITES.out.matrix)
+    RECOUNT_BULK_SITES(sites, READ_SAMPLESHEET.out.cells, recountReference())
+    VARIANT_ASSIGNMENT(donor, tree, cb, hc, sc, RECOUNT_BULK_SITES.out.evidence)
 }
 
 workflow RECOUNT {

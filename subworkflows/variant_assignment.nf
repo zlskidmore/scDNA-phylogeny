@@ -7,18 +7,15 @@ include { ASSIGN_VARIANTS } from '../modules/sequoia/assign_variants'
 // The sites come from bulk calls, but the evidence comes from individual cells.
 workflow RECOUNT_BULK_SITES {
     take:
-    donor
     sites
     cells
     reference
 
     main:
     COUNT_SITES(sites.map { path -> tuple('bulk', path) }, cells, reference)
-    counts = COUNT_SITES.out.paired.map { _label, variants, tables -> tuple(variants, tables) }
-    BULK_CELL_PRESENCE(donor, counts, helperFiles(['sam_counts_to_var_presence.py'])[0])
 
     emit:
-    matrix = BULK_CELL_PRESENCE.out.matrix
+    evidence = COUNT_SITES.out.paired.map { _label, variants, tables -> tuple(variants, tables) }
 }
 
 workflow VARIANT_ASSIGNMENT {
@@ -28,9 +25,11 @@ workflow VARIANT_ASSIGNMENT {
     cb
     hc
     sc
-    bulkMatrix
+    bulkCounts
 
     main:
+    BULK_CELL_PRESENCE(donor, bulkCounts, helperFiles(['sam_counts_to_var_presence.py'])[0])
+    bulkMatrix = BULK_CELL_PRESENCE.out.matrix
     HISTORICAL_MERGE(donor, cb, hc, sc, bulkMatrix,
         helperFiles(['sam_counts_to_var_presence.py', 'rebuild_merged_varpresence.py']))
     // Keep the four sources separate. The concatenated table loses source identity.
