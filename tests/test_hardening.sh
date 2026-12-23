@@ -112,7 +112,7 @@ done
 
 # Verify the FULL entry actually gates expensive branches on the SM check.
 cp scan2_worker.sh bin/scan2_worker.sh
-touch other.bam other.bam.bai db.vcf.gz db.vcf.gz.tbi bulk.tsv hc.tsv
+touch other.bam other.bam.bai db.vcf.gz db.vcf.gz.tbi bulk.tsv tumor.bam tumor.bam.bai blacklist.bed
 printf 'demo,B,HSC,%s/other.bam,libB\n' "$PWD" >> cells.csv
 cat > bin/prepare_conbase.py <<'PY'
 from pathlib import Path
@@ -122,7 +122,10 @@ for name in ('Params.py', 'cell_names.txt', 'bam_path_file.run.tsv'):
 PY
 if nextflow -c local.config run main.nf --entry FULL -profile washu -ansi-log false \
     --donor_id demo --normal_bam "$PWD/normal.bam" --normal_sample wrong --samplesheet cells.csv \
-    --bulk_sites bulk.tsv --hc4k_sites hc.tsv --fasta "$PWD/ref.fa" --dbsnp db.vcf.gz \
+    --tumor_bam tumor.bam --hc_mt9_blacklist blacklist.bed \
+    --hc_mt9_max_tumor_depth 150 --hc_mt9_max_normal_depth 100 \
+    --hc_mt9_max_tumor_vaf 0.5 --hc_mt9_max_normal_vaf 0.08 \
+    --bulk_sites bulk.tsv --fasta "$PWD/ref.fa" --dbsnp db.vcf.gz \
     --scan2_resources "$PWD/resources" > full.log 2>&1; then exit 1; fi
 grep -q 'Unexpected normal read group sample' full.log || { tail -25 full.log; exit 1; }
 if grep -Eq 'Submitted process > .*(START_SCAN2|GERMLINE_HAPLOTYPECALLER|SC_HAPLOTYPECALLER)' full.log; then exit 1; fi

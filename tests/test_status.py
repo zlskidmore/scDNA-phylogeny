@@ -63,34 +63,37 @@ class StatusTest(unittest.TestCase):
                 stream.write('Starting process > FULL:{}\n'.format(path))
 
     def test_checkpoint_and_downstream_visibility(self):
-        # Precomputed GVCFs, SCAN2 objects and annotated HC sites bypass their producers.
+        # Precomputed GVCFs and SCAN2 objects bypass their producers.
         self.register('HC_SELECTION:JOINT_HC:HC_COMBINE', 'HC_SELECTION:SELECT_HC4K',
+                      'HC_SELECTION:ANNOTATE_HC_NORMAL:ANNOTATE_MT9',
                       'SCAN2_CALLS:SCAN2_RESCUE', 'RECONSTRUCT:BUILD_DEPTHS',
                       'RECONSTRUCT:SEQUOIA_TREE')
         out = self.snapshot()
         self.assertIn('[SEQUOIA]', out)
         for name in ('SC_HAPLOTYPECALLER', 'SC_GATHER_GVCFS', 'START_SCAN2',
-                     'ANNOTATE_MT9', 'EXTRACT_BULK_SITES', 'HISTORICAL_MERGE'):
+                     'EXTRACT_BULK_SITES', 'HISTORICAL_MERGE'):
             self.assertRegex(out, r'(?m)^' + name + r' .*SKIPPED$')
-        for name in ('HC_COMBINE', 'SELECT_HC4K', 'SCAN2_RESCUE', 'BUILD_DEPTHS', 'SEQUOIA_TREE'):
+        for name in ('HC_COMBINE', 'ANNOTATE_MT9', 'SELECT_HC4K', 'SCAN2_RESCUE', 'BUILD_DEPTHS', 'SEQUOIA_TREE'):
             self.assertRegex(out, r'(?m)^' + name + r' .*WAITING$')
 
     def test_reused_processes_stay_separate(self):
         bulk = 'HC_SELECTION:COUNT_HC_BULK:COUNT_SITES:BAM_READCOUNT'
-        self.register(bulk, 'RECONSTRUCT:COUNT_SITES:BAM_READCOUNT',
+        self.register(bulk, 'HC_SELECTION:ANNOTATE_HC_NORMAL:BAM_READCOUNT',
+                      'RECONSTRUCT:COUNT_SITES:BAM_READCOUNT',
                       'HC_SELECTION:CELL_GVCFS:SC_GATHER_GVCFS', 'RECONSTRUCT:SEQUOIA_TREE')
         with self.trace.open('a') as stream:
             stream.write('aa/456\t20\tFULL:{} (x)\tCOMPLETED\n'.format(bulk))
         out = self.snapshot()
         self.assertEqual([line.split()[-1] for line in out.splitlines()
-                          if line.startswith('BAM_READCOUNT')], ['COMPLETE', 'SKIPPED', 'WAITING', 'SKIPPED'])
+                          if line.startswith('BAM_READCOUNT')], ['COMPLETE', 'WAITING', 'WAITING', 'SKIPPED'])
         self.assertRegex(out, r'(?m)^SC_GATHER_GVCFS .*WAITING$')
 
-    def test_assignment_from_saved_bulk_presence(self):
-        self.register('RECONSTRUCT:SEQUOIA_TREE', 'RECONSTRUCT:VARIANT_ASSIGNMENT:HISTORICAL_MERGE',
+    def test_assignment_recounts_bulk_sites(self):
+        self.register('RECONSTRUCT:SEQUOIA_TREE', 'RECONSTRUCT:RECOUNT_BULK_SITES:BULK_CELL_PRESENCE',
+                      'RECONSTRUCT:VARIANT_ASSIGNMENT:HISTORICAL_MERGE',
                       'RECONSTRUCT:VARIANT_ASSIGNMENT:ASSIGN_VARIANTS')
         out = self.snapshot().split('[VARIANT ASSIGNMENT]')[1]
-        self.assertRegex(out, r'(?m)^BULK_CELL_PRESENCE .*SKIPPED$')
+        self.assertRegex(out, r'(?m)^BULK_CELL_PRESENCE .*WAITING$')
         self.assertRegex(out, r'(?m)^ASSIGN_VARIANTS .*WAITING$')
 
     def test_registration_in_progress(self):
