@@ -45,7 +45,7 @@ nextflow run "$project/main.nf" --entry GERMLINE_CONCAT -profile washu -with-tra
     --donor_id example --vcf_dir "$root/chromosome_calls" --outdir check
 ```
 
-Use one naming convention for all 24 files. The workflow looks for `example.chr1.hc.vcf.gz` first and otherwise expects legacy names such as `1.hc.vcf.gz` and `X.hc.vcf.gz`. Each VCF needs its adjacent `.tbi`. For legacy names, verify that the directory belongs to the donor before running.
+Use one naming convention for all 24 files. The workflow looks for `example.chr1.hc.vcf.gz` first and otherwise expects names such as `1.hc.vcf.gz` and `X.hc.vcf.gz`. Each VCF needs its adjacent `.tbi`. For legacy names, verify that the directory belongs to the donor before running.
 
 A local `CHECK_SCATTER` task verifies that each of the 24 expected chromosomes occurs exactly once. Both entry points group calls by donor and order them from chr1 through chr22, then chrX and chrY. Under `check/germline/`, bcftools 1.23 produces `example_normal.vcf.gz`, its `.tbi` and `example_normal.stats.tsv` with per-contig index statistics. The normal VCF is unfiltered.
 
@@ -59,7 +59,7 @@ nextflow run "$project/main.nf" --entry GERMLINE_FILTER -profile washu -with-tra
     --dbsnp "$root/common_all_20180418.vcf.gz" --outdir check
 ```
 
-One WashU task runs GATK 4.3.0.0 SelectVariants and VariantFiltration. It publishes two indexed files under `check/germline/`. The SNP-only file is `example_normal.snps.vcf.gz`. The annotated file is `example_normal.snps.filtered.vcf.gz`. All SNPs remain in the annotated file, including those failing any of the seven legacy filters. Keep the original unfiltered VCF for normal subtraction.
+One WashU task runs GATK 4.3.0.0 SelectVariants and VariantFiltration. It publishes two indexed files under `check/germline/`. The SNP-only file is `example_normal.snps.vcf.gz`. The annotated file is `example_normal.snps.filtered.vcf.gz`. All SNPs remain in the annotated file, including those failing any of the seven filters. Keep the original unfiltered VCF for normal subtraction.
 
 The shared `GERMLINE_FILTERING` subworkflow then runs bcftools 1.15 in a second task. It publishes two indexed VCFs under `check/germline/`.
 
@@ -70,7 +70,7 @@ The task checks the final VCF sample list before publishing either depth-task ou
 
 The third task runs GATK 4.5.0.0 SelectVariants directly through Java. It selects SNPs where the verified normal genotype satisfies `isHet()` and publishes `example_normal.snps.het.vcf.gz` and its tabix index. The subworkflow emits this pair with the donor ID as `hets`.
 
-The fourth task intersects the donor’s heterozygous SNPs with the common dbSNP VCF using bcftools 1.15. Supply the matching genome build and adjacent `.tbi` index. The original analysis used `common_all_20180418.vcf.gz`. Full `GERMLINE` and `GERMLINE_FILTER` runs require this resource.
+The fourth task intersects the donor’s heterozygous SNPs with the common dbSNP VCF using bcftools 1.15. Supply the matching genome build and adjacent `.tbi` index. Full `GERMLINE` and `GERMLINE_FILTER` runs require this resource.
 
 The donor VCF goes first so `intersection/0002.vcf` contains its shared records. The intersection VCFs stay in the work directory. This task publishes only `check/germline/example.germline_sites.tsv` with columns `CHROM`, `POS`, `REF` and `ALT`. The subworkflow emits the donor ID and this table as `sites` for Conbase.
 
@@ -96,7 +96,7 @@ nextflow run "$project/main.nf" --entry PREPARE_CONBASE -profile washu \
 
 Alternatively, replace `--normal_bam` with `--cram` and `--fasta` to trigger normal conversion. Conbase preparation needs no germline table and does not launch the caller. Use `PREPARE_CONBASE` to stop before statistics collection.
 
-The WashU profile runs preparation in the same pinned `gru4/conbase-libnss` image as the caller. Preparation copies `/conbase/bin` and `/conbase/data` from the image into the task. It applies [the WashU patch](../assets/conbase/washu.patch) to upstream commit `01fd54e` for chromosome labels, single-worker handling and matplotlib compatibility. It then uses [the bundled defaults](../assets/conbase/Params.py) to generate the donor configuration. For N cells, both tree1 and all use MIN_HET 2, MIN_HOM 0, MAX_HET N and the historical inferred MAX_HOM of N − 2.
+The WashU profile runs preparation in the same pinned `gru4/conbase-libnss` image as the caller. Preparation copies `/conbase/bin` and `/conbase/data` from the image into the task. It applies [the WashU patch](../assets/conbase/washu.patch) to upstream commit `01fd54e` for chromosome labels, single-worker handling and matplotlib compatibility. It then uses [the bundled defaults](../assets/conbase/Params.py) to generate the donor configuration. For N cells, both tree1 and all use MIN_HET 2, MIN_HOM 0, MAX_HET N and MAX_HOM N − 2.
 
 The configured source stays in the work directory. The task publishes `bam_path_file.run.tsv`, `cell_names.txt` and `Params.py` under `check/conbase/preparation/`. The manifest paths are relative to the caller’s working directory. The statistics task stages `bams/normal.bam`, then `bams/cell0001.bam`, `bams/cell0002.bam` and so on in sheet order, each with its matching index.
 
@@ -118,7 +118,7 @@ The two caller tasks each request 10 cores and 64 GB on WashU. Each runs inside 
 
 ### Reuse saved statistics
 
-Supply the statistics JSON for the requested donor. Preparation reads the ordered cell IDs from its first line and rebuilds both groups using the bundled settings. The header supplies the cell IDs, so this mode cannot independently verify donor identity or recover custom tree settings from a prior installation.
+Supply the statistics JSON for the requested donor. Preparation reads the ordered cell IDs from its first line and rebuilds both groups using the bundled settings. The header supplies the cell IDs, so this mode cannot independently verify donor identity or recover custom tree settings from the statistics file.
 
 ```bash
 nextflow run "$project/main.nf" --entry CONBASE_ANALYZE -profile washu \
@@ -139,5 +139,3 @@ nextflow run "$project/main.nf" --donor_id example --mutations /path/to/single_c
 ```
 
 The workflow pairs the donor ID and input file, then calls CONBASE_NORMALIZE once for the whole table. The Python converter reads cell columns ending in `:DP` and keeps passing calls. Nextflow publishes a copy at `check/conbase/example.conbase.normalized.tsv`. Omitting `--outdir` defaults to `results`.
-
-The original pilot ran on WashU with Nextflow 23.10.0 using the local executor. The pilot output matched the reference header and all 6,120 sorted data rows, including duplicate counts. The module invokes Python explicitly because the shared volume denied direct script execution.
