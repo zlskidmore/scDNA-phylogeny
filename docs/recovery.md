@@ -2,7 +2,7 @@
 
 ## Start a fresh comparison
 
-Use a separate launch directory per donor with fresh work and output directories. Keep older results for comparison. Omit `-resume`, `gvcf_dir` and `scan2_objects` when testing both raw callers. `FULL` requires the tumor alignment, MT9 blacklist and four thresholds even when resuming from saved GVCFs or SCAN2 objects. Use the historical `bulk_sites` checkpoint when comparing against an archived intersection.
+Use a separate launch directory per donor with fresh work and output directories. Keep older results for comparison. Omit `-resume`, `gvcf_dir` and `scan2_objects` when testing both raw callers. `FULL` requires the tumor alignment, MT9 blacklist and four thresholds even when resuming from saved GVCFs or SCAN2 objects. Supply `bulk_sites` to use a fixed set of bulk variants.
 
 ## Failure policy
 
@@ -18,7 +18,7 @@ The WashU profile retries a failed HaplotypeCaller task up to twice when its tas
 | Single-cell scatter | 20 / 16 | 32 / 24 | 64 / 48 |
 | Single-cell whole genome | 32 / 24 | 48 / 36 | 64 / 48 |
 
-Within this revision, changing only the WashU SCAN2 child limit, Docker mount list or launcher heap settings preserves eligibility for cache reuse. Keep the same input files and analysis settings. Upgrading from an earlier revision changes task definitions and can rerun callers. For expensive completed work, use the explicit checkpoints below.
+Keep the workflow revision, inputs and analysis settings stable when resuming. Changing only the WashU SCAN2 child limit, Docker mounts or launcher heap settings keeps completed tasks eligible for reuse.
 
 Only complete chromosome groups go to the gather steps. The local `CHECK_SCATTER`
 tasks verify the normal chromosome set and compare generated GVCFs with the
@@ -30,14 +30,11 @@ checks for one read-count group and one table directory per requested label, wit
 one result per expected cell in each group. For HC bulk counts the expected IDs
 are `tumor` and `normal`. For single-cell counts use the samplesheet’s `cell_id` values.
 
-If a recount fails, the joins tolerate unmatched inputs while Nextflow shuts down.
-This lets an active SCAN2 master finish under `finish`. The run still fails. Check
+If a recount fails, check
 `.nextflow.log` for the first failed task and correct any missing or duplicate
 labels or cell IDs before resuming.
 
 ## Resume a failed run
-
-For a run started on Nextflow 23.10.0, keep its original checkout, environment and single-dash `-entry FULL` command. Start a fresh launch directory for 26.10.9. Cross-version cache reuse has not been validated.
 
 1. Identify the run with `nextflow log` from the original launch directory. Check its trace, driver log and failing task's `.command.err`.
 2. Check `bjobs -w` and `bjobs -l JOB_ID` for this run. Native SCAN2 launches its own jobs. Confirm the driver, master and children have stopped before starting another driver against the same work directory. A child can outlive its master. Match the working directory and job IDs before stopping anything.
@@ -70,4 +67,4 @@ GVCF files and indexes must be nonempty. Joint calling checks each embedded samp
 
 Nextflow caches the native master as one task. It cannot resume individual Snakemake jobs. Locate the failed START_SCAN2 work directory using the trace and inspect `analysis/.snakemake/log`, the master log and LSF child errors. Keep the original analysis and logs. Never pass a partial object directory to rescue.
 
-If all objects were produced and the native run finished successfully, use the completed directory above. Otherwise correct the failure and resume without `--scan2_objects`. Budget for a fresh native master. Reusing partial Snakemake state requires a separate manual recovery in the original analysis directory. Do not start a second master while that recovery is active. The experimental Nextflow GATK backend is outside the version 1 recovery path.
+If all objects were produced and the native run finished successfully, use the completed directory above. Otherwise correct the failure and resume without `--scan2_objects`. Budget for a fresh native master. Reusing partial Snakemake state requires a separate manual recovery in the original analysis directory. Do not start a second master while that recovery is active.

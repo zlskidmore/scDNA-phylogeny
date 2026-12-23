@@ -19,7 +19,7 @@ Copy the synthetic [JSON](full.example.json) and [samplesheet](samplesheet.examp
 | hc_mt9_max_tumor_depth, hc_mt9_max_normal_depth | Maximum bulk depths for MT9. |
 | hc_mt9_max_tumor_vaf, hc_mt9_max_normal_vaf | Maximum bulk allele fractions for MT9. |
 | scan2_resources | For raw SCAN2 only. Directory containing the uncompressed SCAN2 dbSNP VCF and index, Eagle resources and 6 Mb BED described in [downstream.md](downstream.md) |
-| scan2_gatk | Optional. Keep `native` for the historical workflow. See [experimental Nextflow scatter and gather](downstream.md#optional-nextflow-gatk-scatter-and-gather). |
+| scan2_gatk | Optional. Defaults to `native` (Snakemake). See [experimental Nextflow scatter and gather](downstream.md#optional-nextflow-gatk-scatter-and-gather). |
 | bulk_vcf | Matched hard-filtered somatic VCF or VCF.gz. Required unless bulk_sites is supplied or singlecell mode runs without assignment. |
 | bulk_sites | Optional checkpoint TSV with CHROM, POS, REF, ALT columns. Takes precedence over bulk_vcf. |
 
@@ -28,7 +28,7 @@ Copy the synthetic [JSON](full.example.json) and [samplesheet](samplesheet.examp
 The WashU profile sets `LSF_DOCKER_PRESERVE_ENVIRONMENT=false` through LSF's `-env` option so each image supplies its own Python and Java paths. SCAN2 tasks and their Snakemake children retain the submission environment for nested LSF jobs. Keep the volume mounts and networking settings in the launch instructions below.
 
 These optional positive integers apply per workflow run. Existing values in
-`full.json` override the defaults. For new runs, remove an old override to use the new default. When resuming an earlier workflow revision, read [recovery](recovery.md) first.
+`full.json` override the defaults. See [recovery](recovery.md) before resuming a run.
 
 | Key | Default | Purpose |
 | --- | ---: | --- |
@@ -43,7 +43,7 @@ SCAN2 children can each request multiple slots. Neither limit reserves queue cap
 The WashU profile initially requests 20 GB per single-cell scatter task (16 GB Java heap),
 4 GB per germline call (2 CPUs, 3 GB heap), and 4 GB per CRAM conversion
 (8 CPUs). Germline and scattered calls use the allocated CPU count for native PairHMM threads.
-Whole-genome mode starts with 4 CPUs, 32 GB and a 24 GB heap, leaving PairHMM threading at the original GATK default. The concurrency cap still applies.
+Whole-genome mode starts with 4 CPUs, 32 GB and a 24 GB heap, leaving PairHMM threading at the GATK default. The concurrency cap still applies.
 
 ### Bulk sites and tree reconstruction
 
@@ -68,13 +68,13 @@ All modes restrict tree matrices to chromosomes 1–22, X and Y. Mitochondrial a
 
 Use separate output directories when comparing trees so the assignment reports stay separate. Reuse the same work directory and `-resume` to reuse completed counts.
 
-The single-VCF method replaces the historical intersection of two somatic call sets. For historical replay use the archived intersection as `bulk_sites`.
+To supply a prepared list, set `bulk_sites` to a tab-separated file with the header `CHROM`, `POS`, `REF`, `ALT` in that order. It takes priority over `bulk_vcf`.
 
 ### HC inputs
 
 For a fresh run, the tumor alignment and prepared normal feed [bulk read counting](downstream.md#bulk-tumor-and-normal-counts) at single-cell HC candidate sites. The [master table](downstream.md#hc-master-table), [MT9 filtering](downstream.md#hc-mt9) and [normal annotation](downstream.md#hc-normal-annotation) produce the input for HC4K selection.
 
-Remove `hc_annotated` and `hc4k_sites` from older `FULL` parameter files. To reuse saved inputs, run `HC4K` with `hc_annotated` or use `hc4k_sites` in `RECOUNT`, `MATRICES`, `SEQUOIA` or `VARIANT_ASSIGNMENT`. Bulk exclusion is independent.
+For standalone analyses, `HC4K` accepts `hc_annotated`. Use `hc4k_sites` in `RECOUNT`, `MATRICES`, `SEQUOIA` or `VARIANT_ASSIGNMENT`.
 
 The samplesheet maps alignment `sample_id` to the downstream `cell_id`. Choose the exact label you want in consensus, tree tips and assignment reports. For example, set `sample_id` to `library_A` and `cell_id` to `sc_1`. The workflow preserves prefixes and checks every caller’s reported cell IDs against the samplesheet. A cell may have no calls. By default, `FULL` recounts bulk sites in each single cell for [variant assignment](downstream.md#variant-assignment). Set `"variant_assignment": false` in the JSON to skip assignment. Including bulk sites in the tree still requires the recount. To restart from saved SCAN2 cell objects instead of submitting a new master, set `scan2_objects` to the call_mutations directory containing one subdirectory per sample_id. That path requires no job limit or SCAN2 reference bundle.
 
@@ -103,7 +103,7 @@ Keep the session alive until the workflow exits. Use the same shared launch dire
 
 ## Launch
 
-Complete the [Nextflow setup](#install-nextflow) first. In strict DSL2, use `--entry FULL` with two dashes. Nextflow options like `-profile` and `-resume` still take one.
+Complete the [Nextflow setup](#install-nextflow) first. Use `--entry FULL` for the complete workflow.
 
 Use a fresh shared launch directory. Set `root` to a shared directory containing the checkout, inputs, references, work and outputs. Mount both its logical and resolved paths. Add any other required mounts to `LSF_DOCKER_VOLUMES`. Sequoia uses the [pinned Docker image](downstream.md#run-sequoia-from-depth-matrices). The raw master needs host networking and IPC. Check active master and child jobs first. The cluster enforces a user slot limit across concurrent projects.
 
@@ -167,7 +167,7 @@ otherwise the directory name. Keep one donor per launch directory.
 ## Published results
 
 `FULL` defaults to `"publish_intermediates": false`. It publishes the following
-products when generated, using the existing filenames.
+products when generated.
 
 | Directory | Contents |
 | --- | --- |
@@ -179,7 +179,7 @@ products when generated, using the existing filenames.
 | `sequoia/` | Bulk sites, total and variant depth matrices, phylogeny results and per-branch variant lists |
 
 Use `--publish_intermediates` or set `"publish_intermediates": true` in the JSON
-to restore the previous output set, including converted BAMs, per-cell GVCFs,
+to also publish converted BAMs, per-cell GVCFs,
 per-cell counts and the presence matrices generated during assignment. Other entry
 points retain their usual outputs. This option only controls copies to the
 output directory. Keep `work/` and `.nextflow/` for resume. Switching the flag
@@ -194,7 +194,7 @@ off does not delete files published earlier.
 5. The depth branch independently constructs paired NR/NV matrices, applies the selected phylogeny mode, checks row and column identity, and invokes Sequoia and MPBoot. Inspect the assigned mutation table, Newick tree and PDFs under sequoia/phylogeny.
 6. `VARIANT_ASSIGNMENT` matches four presence matrices to the resulting tree. See `sequoia/variant_assignment/` for counts, caller evidence and deduplicated lists.
 
-A complete execution is still subject to biological comparison. Check sample identities, caller site and genotype records, matrix axes, excluded sites, tree topology and branch assignments. Record bootstrap label differences separately. A successful preview or synthetic test alone does not establish agreement.
+For biological validation, compare the results with a reference analysis. Check sample identities, caller site and genotype records, matrix axes, excluded sites, tree topology and branch assignments. Record bootstrap label differences separately. A successful preview or synthetic test alone does not establish agreement.
 
 ### Single-cell HaplotypeCaller
 
@@ -203,6 +203,6 @@ Each contiguous group of remaining sequences in the reference dictionary gets on
 additional task. As soon as a cell's tasks finish, GatherVcfs combines them in dictionary
 order. A local `CHECK_SCATTER` task verifies the complete set of gathered cell IDs before downstream analysis. The `HAPLOTYPECALLER` entry point and `FULL` runs with `--publish_intermediates true` publish the final GVCF and index under `haplotypecaller/gvcf/`.
 
-Use `--sc_hc_mode whole` for the original whole-genome call per cell.
+Use `--sc_hc_mode whole` for one whole-genome call per cell.
 Providing `--gvcf_dir` bypasses both modes. For validation, use separate output
 directories and compare GVCF records and downstream calls against whole-genome results.
